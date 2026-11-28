@@ -23,6 +23,15 @@ interface LineItem {
   unitPrice: number;
 }
 
+const PAYMENT_METHODS = [
+  "Virement bancaire",
+  "M-Pesa",
+  "Airtel Money",
+  "Orange Money",
+  "Mobile Money",
+  "Espèces (Cash)",
+] as const;
+
 const cardVariants = {
   hidden: { opacity: 0, y: 14 },
   visible: (i: number) => ({
@@ -59,14 +68,21 @@ function InvoicesPageInner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Métadonnées locales (TVA & Mode de paiement) persistées par organisation
+  const [docMetaMap, setDocMetaMap] = useState<
+    Record<string, { taxRate: number; paymentMethod: string }>
+  >({});
+
   // Mode Édition
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  // Formulaire multi-produits
+  // Formulaire multi-produits + TVA + Mode de paiement
   const [docType, setDocType] = useState<"DRAFT" | "CONFIRMED">(preselectedType);
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [clientId, setClientId] = useState(preselectedClientId);
   const [currency, setCurrency] = useState("USD");
+  const [taxRate, setTaxRate] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState<string>("Virement bancaire");
   const [lines, setLines] = useState<LineItem[]>([createEmptyLine()]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -74,6 +90,8 @@ function InvoicesPageInner() {
   const [viewingDoc, setViewingDoc] = useState<any>(null);
   // Impression PDF
   const [printDoc, setPrintDoc] = useState<any>(null);
+
+  const metaStorageKey = (orgId: string) => `nexa_invoice_meta_${orgId}`;
 
   useEffect(() => {
     const storedUser = localStorage.getItem("nexa_user");
@@ -90,6 +108,12 @@ function InvoicesPageInner() {
 
       const orgId = parsedUser.organizations?.[0]?.id;
       if (orgId) {
+        try {
+          const savedMeta = localStorage.getItem(metaStorageKey(orgId));
+          if (savedMeta) setDocMetaMap(JSON.parse(savedMeta));
+        } catch {
+          // Ignore les erreurs de lecture locale
+        }
         fetchInvoices(orgId);
         fetchClients(orgId);
         fetchProducts(orgId);
@@ -98,6 +122,64 @@ function InvoicesPageInner() {
       }
     }
   }, [router, preselectedClientId, preselectedType]);
+
+  const saveDocMeta = (
+    docId: string,
+    meta: { taxRate: number; paymentMethod: string }
+  ) => {
+    const orgId = user?.organizations?.[0]?.id;
+    setDocMetaMap((prev) => {
+      const next = { ...prev, [docId]: meta };
+      if (orgId) {
+        localStorage.setItem(metaStorageKey(orgId), JSON.stringify(next));
+      }
+      return next;
+    });
+  };
+
+  const getDocMeta = (inv: any) => {
+    const saved = inv?.id ? docMetaMap[inv.id] : undefined;
+    return {
+      taxRate:
+        saved?.taxRate !== undefined
+          ? Number(saved.taxRate)
+          : inv?.taxRate !== undefined
+          ? Number(inv.taxRate)
+          : 0,
+      paymentMethod:
+        saved?.paymentMethod || inv?.paymentMethod || "Virement bancaire",
+    };
+  };
+
+  const computeDocTotals = (inv: any) => {
+    const meta = getDocMeta(inv);
+    const itemsList = Array.isArray(inv?.items) ? inv.items : [];
+    const itemsSum = itemsList.reduce((acc: number, it: any) => {
+      const lineVal =
+        it.total !== undefined
+          ? Number(it.total)
+          : Number(it.quantity || 0) * Number(it.unitPrice || 0);
+      return acc + lineVal;
+    }, 0);
+
+    const baseAmount =
+      itemsSum > 0
+        ? itemsSum
+        : Number(inv?.subtotalAmount ?? inv?.totalAmount ?? 0);
+    const taxAmount = (baseAmount * meta.taxRate) / 100;
+    const totalWithTax =
+      itemsSum > 0
+        ? baseAmount + taxAmount
+        : Number(inv?.totalAmount ?? baseAmount + taxAmount);
+
+    return {
+      subtotal: baseAmount,
+      taxRate: meta.taxRate,
+      taxAmount,
+      total: totalWithTax,
+      paymentMethod: meta.paymentMethod,
+    };
+  };
 
   const fetchInvoices = async (orgId: string) => {
     try {
@@ -179,11 +261,14 @@ function InvoicesPageInner() {
   };
 
   const handleStartEdit = (inv: any) => {
+    const meta = getDocMeta(inv);
     setEditingId(inv.id);
     setDocType("DRAFT");
     setInvoiceNumber(inv.invoiceNumber);
     setClientId(inv.clientId);
     setCurrency(inv.currency);
+    setTaxRate(meta.taxRate);
+    setPaymentMethod(meta.paymentMethod);
 
     if (Array.isArray(inv.items) && inv.items.length > 0) {
       setLines(
@@ -207,13 +292,17 @@ function InvoicesPageInner() {
     setDocType("DRAFT");
     setInvoiceNumber(`DEV-${randomNum}`);
     setClientId(preselectedClientId || "");
+    setTaxRate(0);
+    setPaymentMethod("Virement bancaire");
     setLines([createEmptyLine()]);
   };
 
-  const totalEstimated = lines.reduce(
+  const subtotalEstimated = lines.reduce(
     (sum, l) => sum + Number(l.quantity || 0) * Number(l.unitPrice || 0),
     0
   );
+  const taxEstimated = (subtotalEstimated * Number(taxRate || 0)) / 100;
+  const totalEstimated = subtotalEstimated + taxEstimated;
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,6 +329,8 @@ function InvoicesPageInner() {
             invoiceNumber,
             clientId,
             currency,
+            taxRate: Number(taxRate) || 0,
+            paymentMethod,
             status: "DRAFT",
             items: payloadItems,
           }),
@@ -248,6 +339,10 @@ function InvoicesPageInner() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
 
+        saveDocMeta(data.invoice.id, {
+          taxRate: Number(taxRate) || 0,
+          paymentMethod,
+        });
         setInvoices(invoices.map((inv) => (inv.id === editingId ? data.invoice : inv)));
         handleCancelEdit();
       } else {
@@ -259,6 +354,8 @@ function InvoicesPageInner() {
             clientId,
             organizationId: orgId,
             currency,
+            taxRate: Number(taxRate) || 0,
+            paymentMethod,
             status: docType,
             items: payloadItems,
           }),
@@ -267,6 +364,10 @@ function InvoicesPageInner() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
 
+        saveDocMeta(data.invoice.id, {
+          taxRate: Number(taxRate) || 0,
+          paymentMethod,
+        });
         setInvoices([data.invoice, ...invoices]);
         handleCancelEdit();
       }
@@ -277,15 +378,33 @@ function InvoicesPageInner() {
     }
   };
 
-  const handleUpdateStatus = async (id: string, newStatus: string) => {
+  const handleUpdateStatus = async (
+    id: string,
+    newStatus: string,
+    overridePaymentMethod?: string
+  ) => {
     try {
+      const currentInv = invoices.find((i) => i.id === id);
+      const currentMeta = currentInv
+        ? getDocMeta(currentInv)
+        : { taxRate: 0, paymentMethod: "Virement bancaire" };
+      const chosenMethod = overridePaymentMethod || currentMeta.paymentMethod;
+
       const res = await fetch("/api/invoices", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status: newStatus }),
+        body: JSON.stringify({
+          id,
+          status: newStatus,
+          paymentMethod: chosenMethod,
+        }),
       });
       const data = await res.json();
       if (res.ok) {
+        saveDocMeta(id, {
+          taxRate: currentMeta.taxRate,
+          paymentMethod: chosenMethod,
+        });
         setInvoices(invoices.map((inv) => (inv.id === id ? data.invoice : inv)));
         if (viewingDoc?.id === id) setViewingDoc(data.invoice);
         if (newStatus === "DRAFT" && editingId === id) {
@@ -335,6 +454,9 @@ function InvoicesPageInner() {
     }
   };
 
+  const viewingTotals = viewingDoc ? computeDocTotals(viewingDoc) : null;
+  const printTotals = printDoc ? computeDocTotals(printDoc) : null;
+
   return (
     <div className="relative min-h-full">
       {/* Background fixe [#8A939B] + [#111111] */}
@@ -361,7 +483,7 @@ function InvoicesPageInner() {
               Ventes : Devis, Commandes & Facturation
             </h1>
             <p className="text-sm text-white/80 mt-1">
-              Devis & factures multi-produits, ouverture détaillée des documents et impression PDF
+              Devis & factures multi-produits, TVA, modes de paiement et impression PDF
             </p>
           </div>
 
@@ -391,7 +513,7 @@ function InvoicesPageInner() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Formulaire multi-produits */}
+          {/* Formulaire multi-produits + TVA + Mode de paiement */}
           <motion.div
             custom={2}
             initial="hidden"
@@ -492,6 +614,39 @@ function InvoicesPageInner() {
                 </select>
               </div>
 
+              {/* TVA & Mode de paiement */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-[#111111] mb-1.5">TVA (%)</label>
+                  <select
+                    value={taxRate}
+                    onChange={(e) => setTaxRate(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-sm font-semibold text-[#111111] focus:outline-none focus:border-[#111111]"
+                  >
+                    <option value={0}>0 % (Exonéré)</option>
+                    <option value={16}>16 %</option>
+                    <option value={18}>18 %</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#111111] mb-1.5">
+                    Mode de paiement
+                  </label>
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-sm font-semibold text-[#111111] focus:outline-none focus:border-[#111111]"
+                  >
+                    {PAYMENT_METHODS.map((method) => (
+                      <option key={method} value={method}>
+                        {method}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               {/* Lignes multiples de produits */}
               <div className="border-t border-[#8A939B]/20 pt-3 space-y-3">
                 <div className="flex items-center justify-between">
@@ -590,11 +745,26 @@ function InvoicesPageInner() {
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-between items-center text-sm font-bold text-[#111111]">
-                <span>Total estimé :</span>
-                <span className="px-2.5 py-1 rounded-lg bg-[#FFC300]/25 text-[#111111] font-extrabold text-sm">
-                  {totalEstimated.toLocaleString("fr-FR")} {currency}
-                </span>
+              {/* Récapitulatif HT / TVA / TTC */}
+              <div className="pt-2 space-y-1.5 border-t border-[#8A939B]/20 text-xs">
+                <div className="flex justify-between text-[#8A939B] font-semibold">
+                  <span>Sous-total HT :</span>
+                  <span>
+                    {subtotalEstimated.toLocaleString("fr-FR")} {currency}
+                  </span>
+                </div>
+                <div className="flex justify-between text-[#8A939B] font-semibold">
+                  <span>TVA ({taxRate}%) :</span>
+                  <span>
+                    {taxEstimated.toLocaleString("fr-FR")} {currency}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-sm font-bold text-[#111111] pt-1">
+                  <span>Total TTC :</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#FFC300]/25 text-[#111111] font-extrabold text-sm">
+                    {totalEstimated.toLocaleString("fr-FR")} {currency}
+                  </span>
+                </div>
               </div>
 
               <button
@@ -642,126 +812,133 @@ function InvoicesPageInner() {
                     <tr className="border-b border-[#8A939B]/25 text-[11px] text-[#8A939B] uppercase font-bold">
                       <th className="py-3 px-3">Réf.</th>
                       <th className="py-3 px-3">Client</th>
-                      <th className="py-3 px-3">Total</th>
+                      <th className="py-3 px-3">Total TTC</th>
                       <th className="py-3 px-3">Statut</th>
                       <th className="py-3 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#8A939B]/20 text-sm">
-                    {invoices.map((inv) => (
-                      <tr
-                        key={inv.id}
-                        onClick={() => setViewingDoc(inv)}
-                        className="hover:bg-[#FFC300]/10 transition-colors cursor-pointer"
-                      >
-                        <td className="py-3.5 px-3 font-extrabold text-[#111111]">
-                          {inv.invoiceNumber}
-                        </td>
-                        <td className="py-3.5 px-3 text-[#111111]/80 font-medium">
-                          {inv.client?.name || "—"}
-                        </td>
-                        <td className="py-3.5 px-3 font-extrabold text-[#111111]">
-                          {Number(inv.totalAmount).toLocaleString()} {inv.currency}
-                        </td>
-                        <td className="py-3.5 px-3">{getStatusBadge(inv.status)}</td>
-                        <td
-                          className="py-3.5 px-3 text-right"
-                          onClick={(e) => e.stopPropagation()}
+                    {invoices.map((inv) => {
+                      const calc = computeDocTotals(inv);
+                      return (
+                        <tr
+                          key={inv.id}
+                          onClick={() => setViewingDoc(inv)}
+                          className="hover:bg-[#FFC300]/10 transition-colors cursor-pointer"
                         >
-                          <div className="flex flex-wrap justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setViewingDoc(inv)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#FFC300]/30 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                            >
-                              <Eye className="w-3 h-3" />
-                              Ouvrir
-                            </button>
-                            {inv.status === "DRAFT" && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStartEdit(inv)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                  Modifier
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(inv.id, "CONFIRMED")}
-                                  className="px-2.5 py-1 bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] rounded-lg text-xs font-extrabold transition-colors cursor-pointer"
-                                >
-                                  Confirmer
-                                </button>
-                              </>
-                            )}
-                            {inv.status === "CONFIRMED" && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(inv.id, "DRAFT")}
-                                  title="Remettre en brouillon pour corriger"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                  <RotateCcw className="w-3 h-3" />
-                                  Brouillon
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(inv.id, "SENT")}
-                                  className="px-2.5 py-1 bg-[#111111] hover:bg-[#262626] text-[#FFC300] rounded-lg text-xs font-extrabold transition-colors cursor-pointer"
-                                >
-                                  Émettre Facture
-                                </button>
-                              </>
-                            )}
-                            {inv.status === "SENT" && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(inv.id, "DRAFT")}
-                                  title="Remettre en brouillon pour corriger"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                  <RotateCcw className="w-3 h-3" />
-                                  Brouillon
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(inv.id, "PAID")}
-                                  className="px-2.5 py-1 bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] rounded-lg text-xs font-extrabold transition-colors cursor-pointer"
-                                >
-                                  Marquer Payée
-                                </button>
-                              </>
-                            )}
-                            {inv.status === "PAID" && (
+                          <td className="py-3.5 px-3 font-extrabold text-[#111111]">
+                            {inv.invoiceNumber}
+                          </td>
+                          <td className="py-3.5 px-3 text-[#111111]/80 font-medium">
+                            <p>{inv.client?.name || "—"}</p>
+                            <p className="text-[11px] text-[#8A939B]">
+                              {calc.paymentMethod}
+                              {calc.taxRate > 0 ? ` • TVA ${calc.taxRate}%` : ""}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-3 font-extrabold text-[#111111]">
+                            {Number(calc.total).toLocaleString("fr-FR")} {inv.currency}
+                          </td>
+                          <td className="py-3.5 px-3">{getStatusBadge(inv.status)}</td>
+                          <td
+                            className="py-3.5 px-3 text-right"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="flex flex-wrap justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => handleUpdateStatus(inv.id, "DRAFT")}
-                                title="Annuler le paiement et remettre en brouillon"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                                onClick={() => setViewingDoc(inv)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#FFC300]/30 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
                               >
-                                <RotateCcw className="w-3 h-3" />
-                                Brouillon
+                                <Eye className="w-3 h-3" />
+                                Ouvrir
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPrintDoc(inv);
-                                setTimeout(() => window.print(), 200);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111] hover:bg-[#262626] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                            >
-                              <Printer className="w-3 h-3 text-[#FFC300]" />
-                              {inv.status === "PAID" ? "Reçu PDF" : "PDF"}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              {inv.status === "DRAFT" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEdit(inv)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    Modifier
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateStatus(inv.id, "CONFIRMED")}
+                                    className="px-2.5 py-1 bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] rounded-lg text-xs font-extrabold transition-colors cursor-pointer"
+                                  >
+                                    Confirmer
+                                  </button>
+                                </>
+                              )}
+                              {inv.status === "CONFIRMED" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateStatus(inv.id, "DRAFT")}
+                                    title="Remettre en brouillon pour corriger"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    Brouillon
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateStatus(inv.id, "SENT")}
+                                    className="px-2.5 py-1 bg-[#111111] hover:bg-[#262626] text-[#FFC300] rounded-lg text-xs font-extrabold transition-colors cursor-pointer"
+                                  >
+                                    Émettre Facture
+                                  </button>
+                                </>
+                              )}
+                              {inv.status === "SENT" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateStatus(inv.id, "DRAFT")}
+                                    title="Remettre en brouillon pour corriger"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    Brouillon
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateStatus(inv.id, "PAID")}
+                                    className="px-2.5 py-1 bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] rounded-lg text-xs font-extrabold transition-colors cursor-pointer"
+                                  >
+                                    Marquer Payée
+                                  </button>
+                                </>
+                              )}
+                              {inv.status === "PAID" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateStatus(inv.id, "DRAFT")}
+                                  title="Annuler le paiement et remettre en brouillon"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  Brouillon
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPrintDoc(inv);
+                                  setTimeout(() => window.print(), 200);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111] hover:bg-[#262626] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                              >
+                                <Printer className="w-3 h-3 text-[#FFC300]" />
+                                {inv.status === "PAID" ? "Reçu PDF" : "PDF"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -771,7 +948,7 @@ function InvoicesPageInner() {
       </div>
 
       {/* MODAL DE CONSULTATION DU CONTENU D'UN DOCUMENT */}
-      {viewingDoc && (
+      {viewingDoc && viewingTotals && (
         <div
           onClick={() => setViewingDoc(null)}
           className="fixed inset-0 z-50 bg-[#111111]/70 flex items-center justify-center p-4 print:hidden"
@@ -787,7 +964,8 @@ function InvoicesPageInner() {
                   {viewingDoc.invoiceNumber} — {viewingDoc.client?.name || "Client"}
                 </h3>
                 <p className="text-xs text-[#8A939B] mt-0.5">
-                  Créé le {new Date(viewingDoc.createdAt).toLocaleString("fr-FR")}
+                  Créé le {new Date(viewingDoc.createdAt).toLocaleString("fr-FR")} • Paiement :{" "}
+                  <strong className="text-[#111111]">{viewingTotals.paymentMethod}</strong>
                 </p>
               </div>
               <button
@@ -798,6 +976,30 @@ function InvoicesPageInner() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {viewingDoc.status !== "PAID" && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-[#111111]/[0.03] p-3 rounded-xl border border-[#8A939B]/20 text-xs">
+                <span className="font-bold text-[#111111]">Mode de règlement :</span>
+                <select
+                  value={viewingTotals.paymentMethod}
+                  onChange={(e) => {
+                    const nextMethod = e.target.value;
+                    saveDocMeta(viewingDoc.id, {
+                      taxRate: viewingTotals.taxRate,
+                      paymentMethod: nextMethod,
+                    });
+                    setViewingDoc({ ...viewingDoc, paymentMethod: nextMethod });
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-[#8A939B]/30 font-semibold text-[#111111]"
+                >
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="border border-[#8A939B]/25 rounded-xl overflow-hidden">
               <table className="w-full text-left border-collapse text-xs">
@@ -833,15 +1035,37 @@ function InvoicesPageInner() {
               </table>
             </div>
 
-            <div className="flex items-center justify-between pt-3 border-t border-[#8A939B]/20">
-              <div>
-                <span className="text-xs text-[#8A939B] block">Total</span>
-                <span className="text-xl font-extrabold text-[#111111]">
-                  {Number(viewingDoc.totalAmount).toLocaleString("fr-FR")} {viewingDoc.currency}
-                </span>
+            <div className="flex items-end justify-between pt-3 border-t border-[#8A939B]/20">
+              <div className="space-y-1 text-xs">
+                <p className="text-[#8A939B]">
+                  Sous-total HT :{" "}
+                  <strong className="text-[#111111]">
+                    {viewingTotals.subtotal.toLocaleString("fr-FR")} {viewingDoc.currency}
+                  </strong>
+                </p>
+                <p className="text-[#8A939B]">
+                  TVA ({viewingTotals.taxRate}%) :{" "}
+                  <strong className="text-[#111111]">
+                    {viewingTotals.taxAmount.toLocaleString("fr-FR")} {viewingDoc.currency}
+                  </strong>
+                </p>
+                <p className="text-base font-extrabold text-[#111111]">
+                  Total TTC : {viewingTotals.total.toLocaleString("fr-FR")} {viewingDoc.currency}
+                </p>
               </div>
 
               <div className="flex gap-2">
+                {viewingDoc.status === "SENT" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateStatus(viewingDoc.id, "PAID", viewingTotals.paymentMethod)
+                    }
+                    className="py-2 px-4 rounded-xl bg-[#FFC300] text-[#111111] font-extrabold text-xs cursor-pointer"
+                  >
+                    Encaisser ({viewingTotals.paymentMethod})
+                  </button>
+                )}
                 {viewingDoc.status === "DRAFT" && (
                   <button
                     type="button"
@@ -873,7 +1097,7 @@ function InvoicesPageInner() {
       )}
 
       {/* MODÈLE D'IMPRESSION PDF OFFICIEL */}
-      {printDoc && (
+      {printDoc && printTotals && (
         <div className="hidden print:block fixed inset-0 bg-white text-black p-12 z-50">
           <div className="flex justify-between items-start border-b-2 border-[#111111] pb-6 mb-8">
             <div>
@@ -928,6 +1152,9 @@ function InvoicesPageInner() {
               {printDoc.client?.address && (
                 <p className="text-sm text-gray-700">{printDoc.client.address}</p>
               )}
+              <p className="text-xs text-gray-700 mt-2">
+                <strong>Mode de règlement :</strong> {printTotals.paymentMethod}
+              </p>
             </div>
 
             {printDoc.status === "PAID" && (
@@ -963,12 +1190,19 @@ function InvoicesPageInner() {
           </table>
 
           <div className="flex justify-end">
-            <div className="w-72 bg-[#111111] text-white p-4 rounded-lg text-right">
-              <p className="text-xs uppercase text-gray-300">
-                {printDoc.status === "PAID" ? "Total Encaissé" : "Total Général"}
+            <div className="w-80 bg-[#111111] text-white p-4 rounded-lg text-right space-y-1">
+              <p className="text-xs text-gray-300">
+                Sous-total HT : {printTotals.subtotal.toLocaleString("fr-FR")} {printDoc.currency}
               </p>
-              <p className="text-2xl font-bold text-[#FFC300] mt-1">
-                {Number(printDoc.totalAmount).toLocaleString()} {printDoc.currency}
+              <p className="text-xs text-gray-300">
+                TVA ({printTotals.taxRate}%) : {printTotals.taxAmount.toLocaleString("fr-FR")}{" "}
+                {printDoc.currency}
+              </p>
+              <p className="text-xs uppercase text-[#FFC300] pt-1">
+                {printDoc.status === "PAID" ? "Total Encaissé TTC" : "Total Général TTC"}
+              </p>
+              <p className="text-2xl font-bold text-[#FFC300]">
+                {printTotals.total.toLocaleString("fr-FR")} {printDoc.currency}
               </p>
             </div>
           </div>

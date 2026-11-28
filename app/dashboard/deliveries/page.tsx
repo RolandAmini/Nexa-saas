@@ -3,7 +3,15 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Truck, PlusCircle, Printer, CheckCircle2, MapPin } from "lucide-react";
+import {
+  Truck,
+  PlusCircle,
+  Printer,
+  CheckCircle2,
+  MapPin,
+  Eye,
+  X,
+} from "lucide-react";
 
 const cardVariants = {
   hidden: { opacity: 0, y: 14 },
@@ -36,7 +44,8 @@ export default function DeliveriesPage() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Impression PDF Bon de Livraison
+  // Consultation rapide & Impression PDF Bon de Livraison
+  const [viewingDelivery, setViewingDelivery] = useState<any>(null);
   const [printDelivery, setPrintDelivery] = useState<any>(null);
 
   useEffect(() => {
@@ -57,6 +66,7 @@ export default function DeliveriesPage() {
   }, [router]);
 
   const fetchData = async (orgId: string) => {
+    setError("");
     try {
       const [delRes, cliRes, invRes] = await Promise.all([
         fetch(`/api/deliveries?organizationId=${orgId}`),
@@ -137,6 +147,7 @@ export default function DeliveriesPage() {
       const data = await res.json();
       if (res.ok) {
         setDeliveries(deliveries.map((d) => (d.id === id ? data.delivery : d)));
+        if (viewingDelivery?.id === id) setViewingDelivery(data.delivery);
       }
     } catch {
       setError("Erreur de mise à jour.");
@@ -339,7 +350,7 @@ export default function DeliveriesPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] font-extrabold text-xs transition-colors disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] font-extrabold text-xs transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? "Création..." : "Générer le Bon de Livraison"}
               </button>
@@ -385,7 +396,8 @@ export default function DeliveriesPage() {
                     {deliveries.map((del) => (
                       <tr
                         key={del.id}
-                        className="hover:bg-[#111111]/5 transition-colors"
+                        onClick={() => setViewingDelivery(del)}
+                        className="hover:bg-[#FFC300]/10 transition-colors cursor-pointer"
                       >
                         <td className="py-3.5 px-3 font-extrabold text-[#111111]">
                           {del.deliveryNumber}
@@ -403,30 +415,44 @@ export default function DeliveriesPage() {
                           </span>
                         </td>
                         <td className="py-3.5 px-3">{getStatusBadge(del.status)}</td>
-                        <td className="py-3.5 px-3 text-right">
+                        <td
+                          className="py-3.5 px-3 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <div className="flex flex-wrap justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setViewingDelivery(del)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111]/5 hover:bg-[#FFC300]/30 text-[#111111] border border-[#8A939B]/30 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              Détails
+                            </button>
                             {del.status === "PREPARING" && (
                               <button
+                                type="button"
                                 onClick={() => handleStatusChange(del.id, "IN_TRANSIT")}
-                                className="px-2.5 py-1 bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] rounded-lg text-xs font-extrabold transition-colors"
+                                className="px-2.5 py-1 bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] rounded-lg text-xs font-extrabold transition-colors cursor-pointer"
                               >
                                 Expédier
                               </button>
                             )}
                             {del.status === "IN_TRANSIT" && (
                               <button
+                                type="button"
                                 onClick={() => handleStatusChange(del.id, "DELIVERED")}
-                                className="px-2.5 py-1 bg-[#111111] hover:bg-[#262626] text-[#FFC300] rounded-lg text-xs font-extrabold transition-colors"
+                                className="px-2.5 py-1 bg-[#111111] hover:bg-[#262626] text-[#FFC300] rounded-lg text-xs font-extrabold transition-colors cursor-pointer"
                               >
                                 Confirmer Réception
                               </button>
                             )}
                             <button
+                              type="button"
                               onClick={() => {
                                 setPrintDelivery(del);
                                 setTimeout(() => window.print(), 200);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111] hover:bg-[#262626] text-white rounded-lg text-xs font-bold transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111] hover:bg-[#262626] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
                             >
                               <Printer className="w-3 h-3 text-[#FFC300]" />
                               BL PDF
@@ -442,6 +468,68 @@ export default function DeliveriesPage() {
           </motion.div>
         </div>
       </div>
+
+      {/* MODAL DE CONSULTATION D'UN BON DE LIVRAISON */}
+      {viewingDelivery && (
+        <div
+          onClick={() => setViewingDelivery(null)}
+          className="fixed inset-0 z-50 bg-[#111111]/70 flex items-center justify-center p-4 print:hidden"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-[#8A939B]/40 rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-[#8A939B]/20 pb-3">
+              <div>
+                {getStatusBadge(viewingDelivery.status)}
+                <h3 className="text-lg font-extrabold text-[#111111] mt-2">
+                  Bon de Livraison {viewingDelivery.deliveryNumber}
+                </h3>
+                <p className="text-xs text-[#8A939B]">
+                  Client : <strong className="text-[#111111]">{viewingDelivery.client?.name}</strong> •
+                  Facture : {viewingDelivery.invoice?.invoiceNumber || "Direct"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingDelivery(null)}
+                className="p-2 rounded-xl bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs space-y-2 bg-[#111111]/[0.03] p-4 rounded-xl border border-[#8A939B]/20">
+              <p>
+                <strong className="text-[#111111]">Destination :</strong>{" "}
+                <span className="text-[#8A939B]">{viewingDelivery.destination || "—"}</span>
+              </p>
+              <p>
+                <strong className="text-[#111111]">Transporteur / Véhicule :</strong>{" "}
+                <span className="text-[#8A939B]">{viewingDelivery.carrier || "Non spécifié"}</span>
+              </p>
+              <p>
+                <strong className="text-[#111111]">Colisage / Instructions :</strong>{" "}
+                <span className="text-[#8A939B]">{viewingDelivery.notes || "RAS"}</span>
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPrintDelivery(viewingDelivery);
+                  setTimeout(() => window.print(), 200);
+                }}
+                className="py-2 px-4 rounded-xl bg-[#111111] text-[#FFC300] font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Imprimer BL PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODÈLE D'IMPRESSION BON DE LIVRAISON PDF AVEC LOGO DYNAMIQUE */}
       {printDelivery && (

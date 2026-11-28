@@ -4,10 +4,6 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
-  Clock,
-  Play,
-  Pause,
-  Target,
   Star,
   Plus,
   Trash2,
@@ -16,6 +12,7 @@ import {
   Briefcase,
   Users,
   Package,
+  ShoppingBag,
 } from "lucide-react";
 
 interface FavoriteItem {
@@ -27,7 +24,8 @@ interface FavoriteItem {
 const DEFAULT_FAVORITES: FavoriteItem[] = [
   { id: "fav-1", label: "Ventes & Facturation", href: "/dashboard/invoices" },
   { id: "fav-2", label: "Clients B2B (CRM)", href: "/dashboard/clients" },
-  { id: "fav-3", label: "Logistique & Livraisons", href: "/dashboard/deliveries" },
+  { id: "fav-3", label: "Achats & Fournisseurs", href: "/dashboard/purchases" },
+  { id: "fav-4", label: "Logistique & Livraisons", href: "/dashboard/deliveries" },
 ];
 
 function AnimatedNumber({
@@ -80,13 +78,6 @@ function AnimatedNumber({
   );
 }
 
-function formatSecondsToHMS(totalSeconds: number): string {
-  const hrs = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = totalSeconds % 60;
-  return [hrs, mins, secs].map((n) => String(n).padStart(2, "0")).join(":");
-}
-
 const cardVariants = {
   hidden: { opacity: 0, y: 14 },
   visible: (i: number) => ({
@@ -106,15 +97,10 @@ export default function DashboardPage() {
   const [clients, setClients] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [purchases, setPurchases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Profil Membre : Heures, Focus de la semaine & Favoris
-  const [isRunning, setIsRunning] = useState(false);
-  const [workedSeconds, setWorkedSeconds] = useState(0);
-  const [weeklyFocus, setWeeklyFocus] = useState(
-    "Finaliser les devis prioritaires et sécuriser les livraisons"
-  );
-  const [focusProgress, setFocusProgress] = useState(65);
+  // Favoris du Membre
   const [favorites, setFavorites] = useState<FavoriteItem[]>(DEFAULT_FAVORITES);
   const [newFavLabel, setNewFavLabel] = useState("");
   const [newFavHref, setNewFavHref] = useState("/dashboard/invoices");
@@ -134,10 +120,6 @@ export default function DashboardPage() {
     if (savedMember) {
       try {
         const data = JSON.parse(savedMember);
-        if (typeof data.workedSeconds === "number") setWorkedSeconds(data.workedSeconds);
-        if (typeof data.isRunning === "boolean") setIsRunning(data.isRunning);
-        if (typeof data.weeklyFocus === "string") setWeeklyFocus(data.weeklyFocus);
-        if (typeof data.focusProgress === "number") setFocusProgress(data.focusProgress);
         if (Array.isArray(data.favorites) && data.favorites.length > 0) {
           setFavorites(data.favorites);
         }
@@ -160,29 +142,18 @@ export default function DashboardPage() {
     localStorage.setItem(
       memberKey,
       JSON.stringify({
-        workedSeconds,
-        isRunning,
-        weeklyFocus,
-        focusProgress,
         favorites,
       })
     );
-  }, [user, workedSeconds, isRunning, weeklyFocus, focusProgress, favorites]);
-
-  useEffect(() => {
-    if (!isRunning) return;
-    const interval = setInterval(() => {
-      setWorkedSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isRunning]);
+  }, [user, favorites]);
 
   const loadDashboardData = async (orgId: string) => {
     try {
-      const [clientsRes, productsRes, invoicesRes] = await Promise.all([
+      const [clientsRes, productsRes, invoicesRes, purchasesApiRes] = await Promise.all([
         fetch(`/api/clients?organizationId=${orgId}`),
         fetch(`/api/products?organizationId=${orgId}`),
         fetch(`/api/invoices?organizationId=${orgId}`),
+        fetch(`/api/purchases?organizationId=${orgId}`).catch(() => null),
       ]);
 
       const [clientsData, productsData, invoicesData] = await Promise.all([
@@ -194,6 +165,16 @@ export default function DashboardPage() {
       if (clientsRes.ok) setClients(clientsData.clients || []);
       if (productsRes.ok) setProducts(productsData.products || []);
       if (invoicesRes.ok) setInvoices(invoicesData.invoices || []);
+
+      if (purchasesApiRes && purchasesApiRes.ok) {
+        const poData = await purchasesApiRes.json();
+        setPurchases(poData.purchaseOrders || poData.purchases || []);
+      } else {
+        const savedPO = localStorage.getItem(`nexa_purchases_${orgId}`);
+        if (savedPO) {
+          setPurchases(JSON.parse(savedPO));
+        }
+      }
     } catch (error) {
       console.error("Erreur lors du chargement des KPIs :", error);
     } finally {
@@ -230,6 +211,11 @@ export default function DashboardPage() {
       acc[inv.currency] = (acc[inv.currency] || 0) + Number(inv.totalAmount);
       return acc;
     }, {});
+
+  const purchasesByCurrency = purchases.reduce((acc: Record<string, number>, po) => {
+    acc[po.currency] = (acc[po.currency] || 0) + Number(po.totalAmount);
+    return acc;
+  }, {});
 
   const activeOrg = user?.organizations?.[0];
 
@@ -286,7 +272,7 @@ export default function DashboardPage() {
         </motion.header>
 
         {/* Grille des KPIs cliquables avec compteurs animés */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
           <motion.a
             href="/dashboard/invoices"
             custom={1}
@@ -306,13 +292,13 @@ export default function DashboardPage() {
             {loading ? (
               <p className="text-sm text-[#8A939B]">Calcul...</p>
             ) : Object.keys(paidByCurrency).length === 0 ? (
-              <p className="text-2xl font-extrabold text-[#111111]">
+              <p className="text-xl font-extrabold text-[#111111]">
                 <AnimatedNumber value={0} decimals={2} suffix="USD" />
               </p>
             ) : (
               <div className="space-y-1">
                 {Object.entries(paidByCurrency).map(([curr, amount]) => (
-                  <p key={curr} className="text-xl font-extrabold text-[#111111]">
+                  <p key={curr} className="text-lg font-extrabold text-[#111111]">
                     <AnimatedNumber value={amount} decimals={2} suffix={curr} />
                   </p>
                 ))}
@@ -339,13 +325,46 @@ export default function DashboardPage() {
             {loading ? (
               <p className="text-sm text-[#8A939B]">Calcul...</p>
             ) : Object.keys(pendingByCurrency).length === 0 ? (
-              <p className="text-2xl font-extrabold text-[#111111]">
+              <p className="text-xl font-extrabold text-[#111111]">
                 <AnimatedNumber value={0} decimals={2} suffix="USD" />
               </p>
             ) : (
               <div className="space-y-1">
                 {Object.entries(pendingByCurrency).map(([curr, amount]) => (
-                  <p key={curr} className="text-xl font-extrabold text-[#111111]">
+                  <p key={curr} className="text-lg font-extrabold text-[#111111]">
+                    <AnimatedNumber value={amount} decimals={2} suffix={curr} />
+                  </p>
+                ))}
+              </div>
+            )}
+          </motion.a>
+
+          <motion.a
+            href="/dashboard/purchases"
+            custom={3}
+            initial="hidden"
+            animate="visible"
+            variants={cardVariants}
+            className="bg-white hover:bg-[#FAFAFA] border border-[#8A939B]/30 hover:border-[#FFC300] p-5 rounded-2xl shadow-sm transition-all cursor-pointer group block"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#8A939B] group-hover:text-[#111111] transition-colors">
+                Achats Fournisseurs
+              </span>
+              <span className="w-8 h-8 rounded-lg bg-[#111111]/5 border border-[#8A939B]/20 text-[#111111] flex items-center justify-center">
+                <ShoppingBag className="w-4 h-4" />
+              </span>
+            </div>
+            {loading ? (
+              <p className="text-sm text-[#8A939B]">Calcul...</p>
+            ) : Object.keys(purchasesByCurrency).length === 0 ? (
+              <p className="text-xl font-extrabold text-[#111111]">
+                <AnimatedNumber value={0} decimals={2} suffix="USD" />
+              </p>
+            ) : (
+              <div className="space-y-1">
+                {Object.entries(purchasesByCurrency).map(([curr, amount]) => (
+                  <p key={curr} className="text-lg font-extrabold text-[#111111]">
                     <AnimatedNumber value={amount} decimals={2} suffix={curr} />
                   </p>
                 ))}
@@ -355,7 +374,7 @@ export default function DashboardPage() {
 
           <motion.a
             href="/dashboard/clients"
-            custom={3}
+            custom={4}
             initial="hidden"
             animate="visible"
             variants={cardVariants}
@@ -377,7 +396,7 @@ export default function DashboardPage() {
 
           <motion.a
             href="/dashboard/products"
-            custom={4}
+            custom={5}
             initial="hidden"
             animate="visible"
             variants={cardVariants}
@@ -398,104 +417,11 @@ export default function DashboardPage() {
           </motion.a>
         </div>
 
-        {/* Espace Membre : Heures, Focus de la Semaine & Favoris */}
+        {/* Favoris + Dernières Opérations + Actions Rapides */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Chrono & Heures du Membre */}
-          <motion.div
-            custom={5}
-            initial="hidden"
-            animate="visible"
-            variants={cardVariants}
-            className="bg-white border border-[#8A939B]/30 p-6 rounded-2xl flex flex-col justify-between gap-4 shadow-sm"
-          >
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#8A939B] flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#111111]" />
-                  Temps Membre
-                </span>
-                <span
-                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                    isRunning
-                      ? "bg-[#FFC300] text-[#111111]"
-                      : "bg-[#111111]/5 text-[#8A939B] border border-[#8A939B]/25"
-                  }`}
-                >
-                  {isRunning ? "En cours" : "En pause"}
-                </span>
-              </div>
-
-              <p className="text-3xl font-extrabold tracking-tight text-[#111111] font-mono">
-                {formatSecondsToHMS(workedSeconds)}
-              </p>
-              <p className="text-xs text-[#8A939B] mt-1">
-                Profil : {user?.name || user?.email || "Collaborateur"}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsRunning(!isRunning)}
-              className={`w-full py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-colors ${
-                isRunning
-                  ? "bg-[#111111] text-white hover:bg-[#262626]"
-                  : "bg-[#FFC300] text-[#111111] hover:bg-[#f2b800]"
-              }`}
-            >
-              {isRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              <span>{isRunning ? "Mettre en pause" : "Démarrer le pointage"}</span>
-            </button>
-          </motion.div>
-
-          {/* Focus de la Semaine */}
+          {/* Espace Favoris */}
           <motion.div
             custom={6}
-            initial="hidden"
-            animate="visible"
-            variants={cardVariants}
-            className="bg-white border border-[#8A939B]/30 p-6 rounded-2xl flex flex-col justify-between gap-4 shadow-sm"
-          >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#8A939B] flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5 text-[#111111]" />
-                  Focus de la Semaine
-                </span>
-                <span className="text-xs font-extrabold text-[#111111]">{focusProgress}%</span>
-              </div>
-
-              <textarea
-                rows={2}
-                value={weeklyFocus}
-                onChange={(e) => setWeeklyFocus(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-sm font-semibold text-[#111111] focus:outline-none focus:border-[#111111] resize-none"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="w-full h-2.5 rounded-full bg-[#8A939B]/20 overflow-hidden">
-                <div
-                  className="h-full bg-[#FFC300] rounded-full transition-all duration-300"
-                  style={{ width: `${focusProgress}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-[#8A939B]">
-                <span>Avancement</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={focusProgress}
-                  onChange={(e) => setFocusProgress(Number(e.target.value))}
-                  className="w-28 accent-[#111111] cursor-pointer"
-                />
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Espace Favoris du Membre */}
-          <motion.div
-            custom={7}
             initial="hidden"
             animate="visible"
             variants={cardVariants}
@@ -507,7 +433,7 @@ export default function DashboardPage() {
                 Mes Favoris
               </span>
 
-              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                 {favorites.map((fav) => (
                   <div
                     key={fav.id}
@@ -523,7 +449,7 @@ export default function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => handleRemoveFavorite(fav.id)}
-                      className="text-[#8A939B] hover:text-red-600 p-1 transition-colors"
+                      className="text-[#8A939B] hover:text-red-600 p-1 transition-colors cursor-pointer"
                       title="Retirer des favoris"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -547,6 +473,7 @@ export default function DashboardPage() {
                 className="px-2 py-2 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-xs text-[#111111] focus:outline-none focus:border-[#111111]"
               >
                 <option value="/dashboard/invoices">Ventes</option>
+                <option value="/dashboard/purchases">Achats</option>
                 <option value="/dashboard/clients">CRM</option>
                 <option value="/dashboard/products">Catalogue</option>
                 <option value="/dashboard/deliveries">Logistique</option>
@@ -554,31 +481,29 @@ export default function DashboardPage() {
               </select>
               <button
                 type="submit"
-                className="px-3 py-2 rounded-xl bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] font-bold text-xs flex items-center justify-center transition-colors shrink-0"
+                className="px-3 py-2 rounded-xl bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] font-bold text-xs flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                 title="Ajouter aux favoris"
               >
                 <Plus className="w-4 h-4" />
               </button>
             </form>
           </motion.div>
-        </div>
 
-        {/* Dernières Opérations Cliquables par Client & Actions Rapides */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Dernières Opérations Cliquables par Client */}
           <motion.div
-            custom={8}
+            custom={7}
             initial="hidden"
             animate="visible"
             variants={cardVariants}
-            className="lg:col-span-2 bg-white border border-[#8A939B]/30 p-6 rounded-2xl shadow-sm"
+            className="bg-white border border-[#8A939B]/30 p-6 rounded-2xl shadow-sm"
           >
             <div className="flex justify-between items-center mb-4">
               <div>
                 <h2 className="text-base font-extrabold text-[#111111]">
-                  Dernières opérations commerciales
+                  Dernières opérations
                 </h2>
                 <p className="text-xs text-[#8A939B] mt-0.5">
-                  Cliquez sur un document pour ouvrir l'espace activités de ce client
+                  Cliquez pour ouvrir la fiche client
                 </p>
               </div>
               <a
@@ -636,8 +561,9 @@ export default function DashboardPage() {
             )}
           </motion.div>
 
+          {/* Actions Rapides */}
           <motion.div
-            custom={9}
+            custom={8}
             initial="hidden"
             animate="visible"
             variants={cardVariants}
@@ -649,6 +575,12 @@ export default function DashboardPage() {
               className="block w-full py-2.5 px-4 bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] text-center rounded-xl text-xs font-extrabold transition-colors"
             >
               + Créer un Devis / Facture
+            </a>
+            <a
+              href="/dashboard/purchases"
+              className="block w-full py-2.5 px-4 bg-[#111111] hover:bg-[#262626] text-white text-center rounded-xl text-xs font-extrabold transition-colors"
+            >
+              + Créer un Bon d'Achat
             </a>
             <a
               href="/dashboard/clients"
