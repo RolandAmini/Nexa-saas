@@ -159,6 +159,7 @@ export async function POST(request: Request) {
     const organizationName = String(body?.organizationName || "").trim();
     const actorEmail = String(body?.actorEmail || "").trim().toLowerCase();
     const actorRole = String(body?.actorRole || "").trim();
+    const employeeId = String(body?.employeeId || "").trim();
     const name = String(body?.name || "").trim();
     const email = String(body?.email || "").trim().toLowerCase();
     const phone = String(body?.phone || "").trim();
@@ -245,14 +246,34 @@ export async function POST(request: Request) {
           },
         });
 
-    const existingEmployee = await prisma.employee.findFirst({
+    const existingOrgEmployee = await prisma.employee.findFirst({
       where: {
         organizationId: activeOrgId,
-        userId: user.id,
+        OR: [
+          ...(employeeId ? [{ id: employeeId }] : []),
+          { userId: user.id },
+          { workEmail: user.email },
+        ],
       },
     });
 
-    if (!existingEmployee) {
+    const employeeUsingUserId = await prisma.employee.findUnique({
+      where: { userId: user.id },
+    });
+
+    const canAttachUserId =
+      !employeeUsingUserId || employeeUsingUserId.id === existingOrgEmployee?.id;
+
+    if (existingOrgEmployee) {
+      await prisma.employee.update({
+        where: { id: existingOrgEmployee.id },
+        data: {
+          workEmail: user.email,
+          ...(phone ? { workPhone: phone } : {}),
+          ...(canAttachUserId ? { userId: user.id } : {}),
+        },
+      });
+    } else {
       const workAddress = [org.name, org.address, org.city, org.zipCode]
         .filter(Boolean)
         .join(", ");
@@ -276,7 +297,7 @@ export async function POST(request: Request) {
           contractType: "CDI",
           active: true,
           organizationId: activeOrgId,
-          userId: user.id,
+          ...(canAttachUserId ? { userId: user.id } : {}),
         },
       });
     }
