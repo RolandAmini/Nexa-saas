@@ -25,57 +25,34 @@ export default function RegisterPage() {
 
     try {
       const cleanEmail = email.trim().toLowerCase();
+      const cleanCompany = companyName.trim() || "Mon Entreprise B2B";
+
       if (!fullName.trim() || !cleanEmail || password.length < 6) {
         throw new Error(
           "Veuillez renseigner votre nom, un email valide et un mot de passe (6 caractères minimum)."
         );
       }
 
-      // Tentative d'appel API si disponible, avec fallback local sécurisé
-      let apiSucceeded = false;
-      try {
-        const res = await fetch("/api/auth/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: fullName.trim(),
-            companyName: companyName.trim() || "Mon Entreprise B2B",
-            email: cleanEmail,
-            password,
-          }),
-        });
-        if (res.ok) {
-          apiSucceeded = true;
-        }
-      } catch {
-        // Fallback vers le registre local si l'endpoint n'est pas encore branché
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: fullName.trim(),
+          organizationName: cleanCompany,
+          email: cleanEmail,
+          password,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(
+          data.error || "Impossible de créer le compte en base de données."
+        );
       }
 
-      const existingUsers = JSON.parse(localStorage.getItem("nexa_registered_users") || "[]");
-      const alreadyExists = existingUsers.some((u: any) => u.email === cleanEmail);
-      if (!apiSucceeded && alreadyExists) {
-        throw new Error("Un compte existe déjà avec cet email. Veuillez vous connecter.");
-      }
-
-      const newUser = {
-        id: `usr-${Date.now()}`,
-        name: fullName.trim(),
-        email: cleanEmail,
-        password, // En production, gérez le hash côté serveur / API
-        organizations: [
-          {
-            id: `org-${Date.now()}`,
-            name: companyName.trim() || `${fullName.trim()} Organization`,
-          },
-        ],
-      };
-
-      localStorage.setItem(
-        "nexa_registered_users",
-        JSON.stringify([newUser, ...existingUsers])
-      );
-
-      // Redirige vers /login pour effectuer une connexion explicite après inscription
+      // Redirige vers /login uniquement après création confirmée en base (201)
       router.push(`/login?registered=1&email=${encodeURIComponent(cleanEmail)}`);
     } catch (err: any) {
       setError(err.message || "Erreur lors de l'inscription.");

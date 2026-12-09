@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/auth";
+import { normalizeDeptRole, getDefaultRouteForRole } from "@/lib/nexa-org";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { email, password } = body;
+    const email = String(body?.email || "").trim().toLowerCase();
+    const password = String(body?.password || "");
 
     // 1. Vérification des champs
     if (!email || !password) {
@@ -23,11 +25,12 @@ export async function POST(request: Request) {
           include: {
             organization: true,
           },
+          orderBy: { id: "asc" },
         },
       },
     });
 
-    if (!user) {
+    if (!user || !user.passwordHash) {
       return NextResponse.json(
         { error: "Email ou mot de passe incorrect." },
         { status: 401 }
@@ -44,25 +47,58 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Succès : Retourner les données utilisateur et ses accès d'entreprise
+    // 4. Construire la liste des organisations actives du membre (source unique : Membership)
+    const activeMemberships = user.memberships.filter(
+      (m) => m.organization && (m as { active?: boolean }).active !== false
+    );
+
+    if (activeMemberships.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            user.memberships.length > 0
+              ? "Votre accès à l'organisation est désactivé. Contactez votre administrateur."
+              : "Aucun accès actif à une organisation. Contactez votre administrateur.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const organizations = activeMemberships.map((m) => {
+      const normalizedRole = normalizeDeptRole(m.role, "COMMERCIAL");
+      return {
+        id: m.organization.id,
+        name: m.organization.name,
+        slug: m.organization.slug,
+        logoUrl: m.organization.logoUrl || null,
+        role: normalizedRole,
+        defaultRoute: getDefaultRouteForRole(normalizedRole),
+      };
+    });
+
+    const primaryRole = normalizeDeptRole(
+      organizations[0]?.role,
+      "COMMERCIAL"
+    );
+
+    const redirectTo = getDefaultRouteForRole(primaryRole);
+
+    // 5. Succès : Retourner les données utilisateur, ses accès d'entreprise et sa route par défaut
     return NextResponse.json(
       {
         message: "Connexion réussie !",
+        redirectTo,
         user: {
           id: user.id,
           email: user.email,
           name: user.name,
-          organizations: user.memberships.map((m) => ({
-            id: m.organization.id,
-            name: m.organization.name,
-            slug: m.organization.slug,
-            role: m.role,
-          })),
+          role: primaryRole,
+          organizations,
         },
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Erreur lors de la connexion :", error);
     return NextResponse.json(
       { error: "Erreur interne du serveur." },

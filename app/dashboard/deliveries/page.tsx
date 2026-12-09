@@ -12,6 +12,13 @@ import {
   Eye,
   X,
 } from "lucide-react";
+import {
+  COUNTRY_PRESETS,
+  ConnectedDeal,
+  DEFAULT_ORG_BILLING,
+  OrgBillingSettings,
+  getOrgBillingSettings,
+} from "@/lib/nexa-org";
 
 const cardVariants = {
   hidden: { opacity: 0, y: 14 },
@@ -32,6 +39,10 @@ export default function DeliveriesPage() {
   const [deliveries, setDeliveries] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [billing, setBilling] = useState<OrgBillingSettings>({
+    organizationId: "org-default",
+    ...DEFAULT_ORG_BILLING,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -58,12 +69,46 @@ export default function DeliveriesPage() {
       setDeliveryNumber(`BL-${Math.floor(1000 + Math.random() * 9000)}`);
       const orgId = parsedUser.organizations?.[0]?.id;
       if (orgId) {
+        setBilling(getOrgBillingSettings(orgId));
         fetchData(orgId);
       } else {
         setLoading(false);
       }
     }
   }, [router]);
+
+  const syncDealDeliveryStage = (orgId: string, clientName?: string) => {
+    if (!clientName) return;
+    try {
+      const key = `nexa_deals_${orgId}`;
+      const raw = localStorage.getItem(key);
+      if (!raw) return;
+      const deals: ConnectedDeal[] = JSON.parse(raw);
+      const normalized = clientName.trim().toLowerCase();
+      let updated = false;
+
+      const nextDeals = deals.map((d) => {
+        if (
+          d.clientName.trim().toLowerCase() === normalized &&
+          d.stage !== "DELIVERED"
+        ) {
+          updated = true;
+          return {
+            ...d,
+            stage: "DELIVERED" as const,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        return d;
+      });
+
+      if (updated) {
+        localStorage.setItem(key, JSON.stringify(nextDeals));
+      }
+    } catch {
+      // Ignore les erreurs de synchronisation locale
+    }
+  };
 
   const fetchData = async (orgId: string) => {
     setError("");
@@ -148,6 +193,11 @@ export default function DeliveriesPage() {
       if (res.ok) {
         setDeliveries(deliveries.map((d) => (d.id === id ? data.delivery : d)));
         if (viewingDelivery?.id === id) setViewingDelivery(data.delivery);
+
+        const orgId = user?.organizations?.[0]?.id;
+        if (status === "DELIVERED" && orgId) {
+          syncDealDeliveryStage(orgId, data.delivery?.client?.name);
+        }
       }
     } catch {
       setError("Erreur de mise à jour.");
@@ -155,6 +205,7 @@ export default function DeliveriesPage() {
   };
 
   const activeOrg = user?.organizations?.[0];
+  const countryLabel = COUNTRY_PRESETS[billing.country]?.labelFr || billing.country;
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -212,7 +263,7 @@ export default function DeliveriesPage() {
               Logistique & Bons de Livraison
             </h1>
             <p className="text-sm text-white/80 mt-1">
-              Suivi des expéditions, transit transfrontalier et bordereaux de réception
+              Suivi des expéditions, transit transfrontalier ({countryLabel} • {billing.defaultCurrency}) et bordereaux de réception
             </p>
           </div>
 
@@ -223,7 +274,7 @@ export default function DeliveriesPage() {
                 Organisation active
               </p>
               <p className="text-sm font-extrabold text-[#111111]">
-                {activeOrg?.name || "Chargement..."}
+                {activeOrg?.name || "Chargement..."} ({countryLabel})
               </p>
             </div>
           </div>
@@ -493,7 +544,7 @@ export default function DeliveriesPage() {
               <button
                 type="button"
                 onClick={() => setViewingDelivery(null)}
-                className="p-2 rounded-xl bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111]"
+                className="p-2 rounded-xl bg-[#111111]/5 hover:bg-[#111111]/10 text-[#111111] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

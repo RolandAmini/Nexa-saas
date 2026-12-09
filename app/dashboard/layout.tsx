@@ -1,6 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState, useCallback, useRef } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -9,12 +10,21 @@ import {
   ShoppingBag,
   FileText,
   Truck,
+  Briefcase,
   Settings,
   LogOut,
   Cloud,
   Menu,
   X,
+  UserPlus,
+  UserCheck,
 } from "lucide-react";
+import {
+  DeptRole,
+  ROLE_PERMISSIONS,
+  canAccessRoute,
+  normalizeDeptRole,
+} from "@/lib/nexa-org";
 
 interface NavItem {
   label: string;
@@ -24,13 +34,24 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Pistes & CRM", href: "/dashboard/leads", icon: UserPlus },
+  { label: "Espace RH", href: "/dashboard/hr", icon: Briefcase },
   { label: "Clients (CRM)", href: "/dashboard/clients", icon: Users },
   { label: "Catalogue", href: "/dashboard/products", icon: Package },
   { label: "Achats & Fournisseurs", href: "/dashboard/purchases", icon: ShoppingBag },
   { label: "Ventes & Factures", href: "/dashboard/invoices", icon: FileText },
   { label: "Logistique", href: "/dashboard/deliveries", icon: Truck },
+  { label: "Équipe & Rôles", href: "/dashboard/team", icon: UserCheck },
   { label: "Paramètres & Logo", href: "/dashboard/settings", icon: Settings },
 ];
+
+export function clearNexaSession() {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("nexa_user");
+    localStorage.removeItem("nexa_org_id");
+    document.cookie = "nexa_auth_session=; Path=/; Max-Age=0; SameSite=Lax";
+  }
+}
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return "0 Ko";
@@ -43,31 +64,21 @@ function formatBytes(bytes: number): string {
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const storageFetchedKeyRef = useRef<string | null>(null);
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeOrg, setActiveOrg] = useState<any>(null);
+  const [activeRole, setActiveRole] = useState<DeptRole>("COMMERCIAL");
+  const [roleLoaded, setRoleLoaded] = useState(false);
   const [usedBytes, setUsedBytes] = useState<number>(0);
 
   const quotaBytes = 1024 * 1024 * 1024; // 1 Go
 
-  useEffect(() => {
-    const storedUser = localStorage.getItem("nexa_user");
-    if (!storedUser) return;
+  const computeStorageUsage = useCallback(async (orgId: string, logoUrl?: string) => {
+    const fetchKey = `${orgId}:${logoUrl || ""}`;
+    if (!orgId || storageFetchedKeyRef.current === fetchKey) return;
+    storageFetchedKeyRef.current = fetchKey;
 
-    try {
-      const parsed = JSON.parse(storedUser);
-      const org = parsed.organizations?.[0] || null;
-      setActiveOrg(org);
-
-      if (org?.id) {
-        computeStorageUsage(org.id, org.logoUrl);
-      }
-    } catch {
-      // Ignore les erreurs de parsing localStorage
-    }
-  }, [pathname]);
-
-  const computeStorageUsage = async (orgId: string, logoUrl?: string) => {
     try {
       let total = 0;
 
@@ -78,10 +89,18 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       }
 
       const [clientsRes, productsRes, invoicesRes, deliveriesRes] = await Promise.all([
-        fetch(`/api/clients?organizationId=${orgId}`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`/api/products?organizationId=${orgId}`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`/api/invoices?organizationId=${orgId}`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`/api/deliveries?organizationId=${orgId}`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`/api/clients?organizationId=${encodeURIComponent(orgId)}`).then((r) =>
+          r.ok ? r.json() : null
+        ),
+        fetch(`/api/products?organizationId=${encodeURIComponent(orgId)}`).then((r) =>
+          r.ok ? r.json() : null
+        ),
+        fetch(`/api/invoices?organizationId=${encodeURIComponent(orgId)}`).then((r) =>
+          r.ok ? r.json() : null
+        ),
+        fetch(`/api/deliveries?organizationId=${encodeURIComponent(orgId)}`).then((r) =>
+          r.ok ? r.json() : null
+        ),
       ]);
 
       total += (clientsRes?.clients?.length || 0) * 8 * 1024;
@@ -93,15 +112,73 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     } catch {
       // Garde la valeur actuelle
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const storedUser = localStorage.getItem("nexa_user");
+    if (!storedUser) {
+      setRoleLoaded(true);
+      return;
+    }
+
+    try {
+      const parsed = JSON.parse(storedUser);
+      const savedOrgId = localStorage.getItem("nexa_org_id");
+      const org =
+        parsed.organizations?.find((o: any) => o.id === savedOrgId) ||
+        parsed.organizations?.[0] ||
+        null;
+
+      if (org) {
+        setActiveOrg((prev: any) =>
+          prev?.id === org.id && prev?.name === org.name ? prev : org
+        );
+      } else {
+        setActiveOrg(null);
+      }
+
+      const resolvedRole = normalizeDeptRole(
+        org?.role || parsed?.role,
+        "COMMERCIAL"
+      );
+      setActiveRole(resolvedRole);
+      setRoleLoaded(true);
+
+      if (org?.id && canAccessRoute(resolvedRole, "/dashboard/storage")) {
+        computeStorageUsage(org.id, org.logoUrl);
+      } else {
+        setUsedBytes(0);
+      }
+    } catch {
+      setRoleLoaded(true);
+    }
+  }, [pathname, computeStorageUsage]);
+
+  useEffect(() => {
+    if (!roleLoaded || !pathname) return;
+    if (!canAccessRoute(activeRole, pathname)) {
+      const fallback = ROLE_PERMISSIONS[activeRole]?.defaultRoute || "/dashboard";
+      if (pathname !== fallback) {
+        router.replace(fallback);
+      }
+    }
+  }, [roleLoaded, activeRole, pathname, router]);
 
   const handleLogout = () => {
-    localStorage.removeItem("nexa_user");
+    storageFetchedKeyRef.current = null;
+    clearNexaSession();
     router.push("/login");
   };
 
+  const visibleNavItems = NAV_ITEMS.filter((item) =>
+    canAccessRoute(activeRole, item.href)
+  );
+
+  const canAccessStorage = canAccessRoute(activeRole, "/dashboard/storage");
   const usagePercent = Math.min(100, Math.round((usedBytes / quotaBytes) * 100));
   const isStorageActive = pathname?.startsWith("/dashboard/storage");
+  const roleLabel =
+    ROLE_PERMISSIONS[activeRole]?.labelFr || ROLE_PERMISSIONS.COMMERCIAL.labelFr;
 
   return (
     <div className="relative min-h-screen text-[#111111] flex">
@@ -133,24 +210,28 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {/* Barre latérale persistante — Icônes uniquement */}
+      {/* Barre latérale persistante — Icônes filtrées par rôle */}
       <aside
         className={`fixed lg:sticky top-0 left-0 h-screen z-40 w-20 bg-[#111111] text-white border-r border-[#8A939B]/30 flex flex-col items-center justify-between py-4 transition-transform duration-300 print:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
-        {/* Haut : Marque + Icônes de navigation */}
+        {/* Haut : Marque + Icônes de navigation autorisées */}
         <div className="flex flex-col items-center gap-6 w-full px-3 overflow-y-auto">
-          <a
+          <Link
             href="/dashboard"
-            title={activeOrg?.name ? `Nexa ERP — ${activeOrg.name}` : "Nexa ERP"}
+            title={
+              activeOrg?.name
+                ? `Nexa ERP — ${activeOrg.name} (${roleLabel})`
+                : `Nexa ERP (${roleLabel})`
+            }
             className="w-10 h-10 rounded-xl bg-[#FFC300] text-[#111111] font-extrabold flex items-center justify-center shrink-0 shadow-xs"
           >
             N
-          </a>
+          </Link>
 
           <nav className="flex flex-col items-center gap-2 w-full">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const isActive =
                 item.href === "/dashboard"
@@ -158,7 +239,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                   : pathname?.startsWith(item.href);
 
               return (
-                <a
+                <Link
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
@@ -171,50 +252,52 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Icon className="w-5 h-5" />
-                </a>
+                </Link>
               );
             })}
           </nav>
         </div>
 
-        {/* Bas : Icône Stockage Cloud (page dédiée) + Déconnexion */}
+        {/* Bas : Stockage Cloud (si autorisé) + Déconnexion */}
         <div className="flex flex-col items-center gap-3 w-full px-3 pt-3 border-t border-[#8A939B]/25">
-          <a
-            href="/dashboard/storage"
-            onClick={() => setMobileOpen(false)}
-            title={`Stockage Cloud (${usagePercent}%) : ${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`}
-            aria-label="Stockage Cloud"
-            className={`relative w-11 h-11 rounded-xl flex items-center justify-center transition-all ${
-              isStorageActive
-                ? "bg-[#FFC300] text-[#111111]"
-                : "text-[#FFC300] bg-white/5 hover:bg-white/15 border border-[#8A939B]/25"
-            }`}
-          >
-            <Cloud className="w-5 h-5" />
-            <span
-              className={`absolute -top-1 -right-1 text-[9px] font-extrabold px-1 py-0.2 rounded-full ${
+          {canAccessStorage && (
+            <Link
+              href="/dashboard/storage"
+              onClick={() => setMobileOpen(false)}
+              title={`Stockage Cloud (${usagePercent}%) : ${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`}
+              aria-label="Stockage Cloud"
+              className={`relative w-11 h-11 rounded-xl flex items-center justify-center transition-all ${
                 isStorageActive
-                  ? "bg-[#111111] text-[#FFC300]"
-                  : "bg-[#FFC300] text-[#111111]"
+                  ? "bg-[#FFC300] text-[#111111]"
+                  : "text-[#FFC300] bg-white/5 hover:bg-white/15 border border-[#8A939B]/25"
               }`}
             >
-              {usagePercent}%
-            </span>
-          </a>
+              <Cloud className="w-5 h-5" />
+              <span
+                className={`absolute -top-1 -right-1 text-[9px] font-extrabold px-1 py-0.2 rounded-full ${
+                  isStorageActive
+                    ? "bg-[#111111] text-[#FFC300]"
+                    : "bg-[#FFC300] text-[#111111]"
+                }`}
+              >
+                {usagePercent}%
+              </span>
+            </Link>
+          )}
 
           <button
             type="button"
             onClick={handleLogout}
             title="Déconnexion"
             aria-label="Déconnexion"
-            className="w-11 h-11 rounded-xl flex items-center justify-center text-[#8A939B] bg-white/5 hover:bg-red-500/20 hover:text-red-300 border border-[#8A939B]/25 transition-colors"
+            className="w-11 h-11 rounded-xl flex items-center justify-center text-[#8A939B] bg-white/5 hover:bg-red-500/20 hover:text-red-300 border border-[#8A939B]/25 transition-colors cursor-pointer"
           >
             <LogOut className="w-5 h-5" />
           </button>
         </div>
       </aside>
 
-      {/* Zone principale au-dessus du fond fixe */}
+      {/* Zone principale */}
       <main className="flex-1 min-w-0 p-6 lg:p-8 pt-16 lg:pt-8">{children}</main>
     </div>
   );
