@@ -32,6 +32,23 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+interface OrgSummary {
+  id: string;
+  name?: string;
+  slug?: string;
+  logoUrl?: string | null;
+  role?: DeptRole | string;
+}
+
+interface StoredSessionUser {
+  id?: string;
+  name?: string;
+  email?: string;
+  role?: DeptRole | string;
+  isAuthenticated?: boolean;
+  organizations?: OrgSummary[];
+}
+
 const NAV_ITEMS: NavItem[] = [
   { label: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard },
   { label: "Pistes & CRM", href: "/dashboard/leads", icon: UserPlus },
@@ -49,6 +66,7 @@ export function clearNexaSession() {
   if (typeof window !== "undefined") {
     localStorage.removeItem("nexa_user");
     localStorage.removeItem("nexa_org_id");
+    document.cookie = "nexa_session=; Path=/; Max-Age=0; SameSite=Lax";
     document.cookie = "nexa_auth_session=; Path=/; Max-Age=0; SameSite=Lax";
   }
 }
@@ -67,14 +85,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const storageFetchedKeyRef = useRef<string | null>(null);
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [activeOrg, setActiveOrg] = useState<any>(null);
+  const [activeOrg, setActiveOrg] = useState<OrgSummary | null>(null);
   const [activeRole, setActiveRole] = useState<DeptRole>("COMMERCIAL");
-  const [roleLoaded, setRoleLoaded] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [usedBytes, setUsedBytes] = useState<number>(0);
 
   const quotaBytes = 1024 * 1024 * 1024; // 1 Go
 
-  const computeStorageUsage = useCallback(async (orgId: string, logoUrl?: string) => {
+  const computeStorageUsage = useCallback(async (orgId: string, logoUrl?: string | null) => {
     const fetchKey = `${orgId}:${logoUrl || ""}`;
     if (!orgId || storageFetchedKeyRef.current === fetchKey) return;
     storageFetchedKeyRef.current = fetchKey;
@@ -115,34 +134,41 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("nexa_user");
-    if (!storedUser) {
-      setRoleLoaded(true);
-      return;
-    }
-
     try {
-      const parsed = JSON.parse(storedUser);
+      const storedUser = localStorage.getItem("nexa_user");
+      if (!storedUser) {
+        setIsAuthenticated(false);
+        setAuthChecked(true);
+        router.replace("/login");
+        return;
+      }
+
+      const parsed = JSON.parse(storedUser) as StoredSessionUser;
+      if (!parsed?.email || parsed?.isAuthenticated !== true) {
+        setIsAuthenticated(false);
+        setAuthChecked(true);
+        clearNexaSession();
+        router.replace("/login");
+        return;
+      }
+
       const savedOrgId = localStorage.getItem("nexa_org_id");
       const org =
-        parsed.organizations?.find((o: any) => o.id === savedOrgId) ||
+        parsed.organizations?.find((o) => o.id === savedOrgId) ||
         parsed.organizations?.[0] ||
         null;
 
-      if (org) {
-        setActiveOrg((prev: any) =>
-          prev?.id === org.id && prev?.name === org.name ? prev : org
-        );
-      } else {
-        setActiveOrg(null);
-      }
+      setActiveOrg((prev) =>
+        prev?.id === org?.id && prev?.name === org?.name ? prev : org
+      );
 
       const resolvedRole = normalizeDeptRole(
         org?.role || parsed?.role,
         "COMMERCIAL"
       );
       setActiveRole(resolvedRole);
-      setRoleLoaded(true);
+      setIsAuthenticated(true);
+      setAuthChecked(true);
 
       if (org?.id && canAccessRoute(resolvedRole, "/dashboard/storage")) {
         computeStorageUsage(org.id, org.logoUrl);
@@ -150,25 +176,37 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         setUsedBytes(0);
       }
     } catch {
-      setRoleLoaded(true);
+      setIsAuthenticated(false);
+      setAuthChecked(true);
+      clearNexaSession();
+      router.replace("/login");
     }
-  }, [pathname, computeStorageUsage]);
+  }, [pathname, router, computeStorageUsage]);
 
   useEffect(() => {
-    if (!roleLoaded || !pathname) return;
+    if (!authChecked || !isAuthenticated || !pathname) return;
     if (!canAccessRoute(activeRole, pathname)) {
       const fallback = ROLE_PERMISSIONS[activeRole]?.defaultRoute || "/dashboard";
       if (pathname !== fallback) {
         router.replace(fallback);
       }
     }
-  }, [roleLoaded, activeRole, pathname, router]);
+  }, [authChecked, isAuthenticated, activeRole, pathname, router]);
 
   const handleLogout = () => {
     storageFetchedKeyRef.current = null;
+    setIsAuthenticated(false);
     clearNexaSession();
-    router.push("/login");
+    router.replace("/login");
   };
+
+  if (!authChecked || !isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-[#111111] text-white/80 flex items-center justify-center text-sm">
+        Vérification de la session...
+      </div>
+    );
+  }
 
   const visibleNavItems = NAV_ITEMS.filter((item) =>
     canAccessRoute(activeRole, item.href)

@@ -1,426 +1,341 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  ArrowRight,
-  FileText,
-  ShoppingBag,
-  Users,
-  Package,
-  Truck,
-  Globe,
-  Megaphone,
-  TrendingUp,
-  Briefcase,
-  LogIn,
-  UserPlus,
-  CheckCircle2,
-  Send,
-  MessageSquare,
-  X,
-  Sparkles,
-  Languages,
+  ArrowRight, FileText, ShoppingBag, Users, Package, Truck, Briefcase, Globe,
+  Megaphone, TrendingUp, LogIn, CheckCircle2, Send, MessageSquare, X, Languages,
+  Check, Minus, Smartphone, ShieldCheck, Clock3, Menu,
 } from "lucide-react";
 
 const LOGO_SRC = "/nexalogo.jpg";
+const INK = "#111111";
+const GOLD = "#FFC300";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 14 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.06,
-      duration: 0.35,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
+type Lang = "fr" | "en";
+
+const TOOL_ICONS = [FileText, ShoppingBag, Users, Package, Truck, Briefcase];
+const SERVICE_ICONS = [Globe, Megaphone, TrendingUp, Briefcase];
+const SERVICE_VALUES = [
+  "Website & Platform Creation",
+  "Digital Marketing & Acquisition",
+  "Online Visibility & Brand Presence",
+  "Business Advisory & Digitalization",
+];
 
 const COPY = {
-  en: {
-    nav: {
-      tools: "B2B Tools",
-      consultancy: "Consultancy & Web",
-      visibility: "Visibility & Marketing",
-      contact: "Advisory",
-    },
-    auth: {
-      login: "Login",
-      register: "Register",
-    },
-    hero: {
-      titleStart: "Your B2B tools & your",
-      titleHighlight: "digital growth",
-      subtitle: "B2B operations, website creation & online marketing.",
-      description:
-        "Nexa brings together a B2B management suite to structure your business operations and a consultancy team to build your website, grow your online visibility, and drive your marketing.",
-      pill: "B2B ERP + Web & Marketing",
-      bannerBadge: "NEXA STUDIO & B2B",
-      bannerText: "Need a website, online visibility, or B2B advisory?",
-      bannerCta: "Request a consultation",
-    },
-    toolsSection: {
-      tag: "B2B Tools Suite",
-      title: "Everything to run your B2B business",
-      subtitle:
-        "Quotes, purchase orders, invoices, supplier purchases, B2B CRM, and delivery notes.",
-      ctaCard: "Sign in to use",
-      items: [
-        {
-          icon: FileText,
-          title: "Sales, Quotes & Invoices",
-          desc: "Quotes, purchase orders, multi-item invoices with VAT, M-Pesa / Airtel Money / Bank Transfer / Cash & PDF.",
-          href: "/login",
-        },
-        {
-          icon: ShoppingBag,
-          title: "Purchases & Suppliers",
-          desc: "Supplier purchase orders, receipt tracking, and procurement costs in USD, KES, and CDF.",
-          href: "/login",
-        },
-        {
-          icon: Users,
-          title: "B2B Clients (CRM)",
-          desc: "Client directory, full account history, and instant creation of quotes or purchase orders.",
-          href: "/login",
-        },
-        {
-          icon: Package,
-          title: "Product Catalog",
-          desc: "Structured catalog of products and services with pricing and currencies ready for billing.",
-          href: "/login",
-        },
-        {
-          icon: Truck,
-          title: "Logistics & Deliveries",
-          desc: "Preparation, dispatch, delivery confirmation, and printable PDF delivery notes.",
-          href: "/login",
-        },
-        {
-          icon: Briefcase,
-          title: "Overview & Multi-Organization",
-          desc: "Real-time metrics (collected revenue, active pipeline, purchases), shortcuts, and multi-organization management.",
-          href: "/login",
-        },
-      ],
-    },
-    consultancySection: {
-      tag: "Consultancy & Digital Agency",
-      title: "Website creation, online marketing & visibility",
-      subtitle:
-        "Alongside our management tools, we help businesses build their website, launch online marketing, and stand out online.",
-      ctaCard: "Request this service",
-      items: [
-        {
-          icon: Globe,
-          badge: "Web Creation",
-          title: "Website & Platform Creation",
-          desc: "Modern showcase websites, corporate sites, and web platforms that are fast, responsive, and built to convert.",
-        },
-        {
-          icon: Megaphone,
-          badge: "Online Marketing",
-          title: "Digital Marketing & Acquisition",
-          desc: "Online campaigns, targeted commercial content, and growth strategies to attract qualified B2B and B2C clients.",
-        },
-        {
-          icon: TrendingUp,
-          badge: "Visibility",
-          title: "Online Visibility & Brand Presence",
-          desc: "Strengthen your brand image, search presence, and visibility where customers look for your services.",
-        },
-        {
-          icon: Briefcase,
-          badge: "Consultancy",
-          title: "Business Advisory & Digitalization",
-          desc: "Strategic guidance, commercial workflow structuring, and deployment of your digital management tools.",
-        },
-      ],
-    },
-    contactSection: {
-      tag: "Let's talk about your project",
-      title: "Need a website, online visibility, or advisory?",
-      subtitle:
-        "Share your contact details and project needs. We will get back to you with a clear proposal.",
-      bullets: [
-        "Website creation & digital brand identity",
-        "Online marketing & client acquisition",
-        "Consultancy & Nexa B2B tools deployment",
-      ],
-      sentTitle: "Request sent",
-      sentDesc:
-        "Your request has been saved. We will follow up with a tailored proposal shortly.",
-      sentAgain: "New request",
-      nameLabel: "Name *",
-      namePlaceholder: "Your name",
-      companyLabel: "Company",
-      companyPlaceholder: "Company name",
-      contactLabel: "Phone / WhatsApp / Email *",
-      contactPlaceholder: "+254 / +243 / email",
-      serviceLabel: "Service",
-      services: [
-        {
-          value: "Website & Platform Creation",
-          label: "Website creation",
-        },
-        {
-          value: "Digital Marketing & Acquisition",
-          label: "Online marketing",
-        },
-        {
-          value: "Online Visibility & Brand Presence",
-          label: "Online visibility",
-        },
-        {
-          value: "Business Advisory & Digitalization",
-          label: "Consultancy & B2B tools",
-        },
-      ],
-      messageLabel: "Message",
-      messagePlaceholder: "Tell us about your website, campaign, or business needs...",
-      submit: "Send request",
-    },
-    footer: {
-      col1Title: "B2B Tools",
-      col1Links: [
-        { label: "Quotes & Invoicing", href: "#outils" },
-        { label: "Purchases & Suppliers", href: "#outils" },
-        { label: "B2B Clients (CRM)", href: "#outils" },
-        { label: "Delivery Notes", href: "#outils" },
-      ],
-      accountTitle: "Account Access",
-      col2Title: "Consultancy & Web",
-      col2Links: [
-        { label: "Website creation", href: "#consultancy" },
-        { label: "Online marketing", href: "#visibilite" },
-        { label: "Digital visibility & SEO", href: "#visibilite" },
-        { label: "Advisory & digitalization", href: "#consultancy" },
-        { label: "Request a quote", href: "#contact" },
-      ],
-      col3Title: "About us",
-      col3Links: [
-        { label: "Contact & Advisory", href: "#contact" },
-        { label: "B2B Solutions", href: "#outils" },
-        { label: "Agency & Studio", href: "#consultancy" },
-      ],
-      legalLeft: "Terms",
-      legalRight: "Privacy",
-      desc1:
-        "Nexa is a B2B business suite and consultancy helping companies build websites, run online marketing, and grow their digital visibility.",
-      desc2:
-        "From quotes, invoices, and deliveries to online client acquisition, Nexa streamlines and structures your business growth.",
-      poweredBy: "Platform & Consultancy powered by",
-    },
-    chat: {
-      title: "Nexa Advisory & B2B",
-      body: "Need a website, stronger online visibility, or access to B2B tools?",
-      cta: "Request a consultation",
-    },
-  },
   fr: {
-    nav: {
-      tools: "Outils B2B",
-      consultancy: "Consultancy & Web",
-      visibility: "Visibilité & Marketing",
-      contact: "Conseil",
-    },
-    auth: {
-      login: "Login",
-      register: "Register",
-    },
+    nav: { product: "Produit", flow: "Comment ça marche", agency: "Agence & Web", contact: "Contact" },
+    login: "Connexion",
+    register: "Créer un compte",
     hero: {
-      titleStart: "Vos outils B2B & votre",
-      titleHighlight: "croissance digitale",
-      subtitle: "Gestion B2B, création de site web & marketing en ligne.",
-      description:
-        "Nexa réunit une suite d'outils pour structurer votre entreprise B2B et une équipe consultancy pour créer votre site web, développer votre visibilité en ligne et accompagner votre marketing.",
-      pill: "ERP B2B + Web & Marketing",
-      bannerBadge: "NEXA STUDIO & B2B",
-      bannerText: "Besoin d'un site web, de visibilité en ligne ou de conseil B2B ?",
-      bannerCta: "Demander une consultation",
+      badge: "Suite de gestion B2B + agence digitale",
+      title: "Devis, livraison, facture, paiement.",
+      titleSoft: "Tout au même endroit.",
+      sub: "Nexa remplace vos fichiers Excel, carnets et messages WhatsApp par un seul outil. Vous facturez plus vite, vous suivez chaque encaissement et vous savez toujours où en est votre activité.",
+      cta1: "Commencer gratuitement",
+      cta2: "Parler à un conseiller",
+      proof: ["M-Pesa & Airtel Money", "USD · KES · CDF", "Factures PDF avec TVA"],
     },
-    toolsSection: {
-      tag: "Suite Outils B2B",
-      title: "Tout pour faire tourner votre entreprise B2B",
-      subtitle:
-        "Devis, bons de commande, factures, achats fournisseurs, CRM clients et bons de livraison.",
-      ctaCard: "Se connecter pour utiliser",
+    mock: {
+      example: "Aperçu du tableau de bord",
+      kpis: ["Encaissé ce mois", "Pipeline actif", "Achats fournisseurs"],
+      rows: [
+        { c: "Kivu Trading", d: "Facture #0142", a: "$4,820", s: "Payée", t: "ok" },
+        { c: "Savanna Foods", d: "Devis #0087", a: "KES 312,000", s: "Envoyé", t: "wait" },
+        { c: "Lubumbashi Mining", d: "Livraison #0033", a: "CDF 9.4M", s: "En route", t: "go" },
+      ],
+      toast: "Paiement M-Pesa reçu",
+      toastSub: "Facture #0142 soldée",
+    },
+    why: {
+      title: "Ce que Nexa change dans votre quotidien",
+      sub: "Pas de nouvelle complexité : on remplace le désordre par un parcours simple, du premier devis à l'argent en caisse.",
+      beforeTitle: "Sans Nexa",
+      afterTitle: "Avec Nexa",
+      before: [
+        "Devis et factures refaits à la main, avec des erreurs de calcul",
+        "Paiements mobile money notés à part, impossible de rapprocher",
+        "Historique client éparpillé entre téléphones et fichiers",
+        "Livraisons suivies par appels et messages",
+        "Aucune vue claire du chiffre d'affaires réel",
+      ],
+      after: [
+        "Documents prêts en quelques clics, TVA et totaux calculés pour vous",
+        "M-Pesa, Airtel Money, virement et cash suivis sur chaque facture",
+        "Une fiche par client avec tout l'historique et création directe de devis",
+        "Bons de livraison PDF et statut de chaque expédition",
+        "Chiffre encaissé, pipeline et achats en temps réel",
+      ],
+    },
+    flow: {
+      title: "Un parcours, de la demande au paiement",
+      sub: "Chaque étape alimente la suivante. Vous ne ressaisissez rien.",
+      steps: [
+        { t: "Devis", d: "Créez un devis depuis la fiche client et le catalogue." },
+        { t: "Commande", d: "Transformez-le en bon de commande en un clic." },
+        { t: "Livraison", d: "Préparez, expédiez et imprimez le bon de livraison." },
+        { t: "Facture", d: "Facturez en USD, KES ou CDF, avec TVA et PDF." },
+        { t: "Encaissement", d: "Enregistrez le paiement et suivez les impayés." },
+      ],
+    },
+    tools: {
+      title: "Les modules, pensés pour le commerce B2B",
+      sub: "Six outils qui partagent les mêmes données.",
+      cta: "Ouvrir",
       items: [
-        {
-          icon: FileText,
-          title: "Ventes, Devis & Factures",
-          desc: "Devis, bons de commande, factures multi-produits avec TVA, M-Pesa / Airtel Money / Virement / Cash et PDF.",
-          href: "/login",
-        },
-        {
-          icon: ShoppingBag,
-          title: "Achats & Fournisseurs",
-          desc: "Bons d'achat fournisseurs, suivi des réceptions et coûts d'approvisionnement en USD, KES et CDF.",
-          href: "/login",
-        },
-        {
-          icon: Users,
-          title: "Clients B2B (CRM)",
-          desc: "Répertoire clients, historique complet par compte et création directe de devis ou bons de commande.",
-          href: "/login",
-        },
-        {
-          icon: Package,
-          title: "Catalogue Produits",
-          desc: "Référencement structuré de vos produits et prestations avec tarifs et devises prêts à facturer.",
-          href: "/login",
-        },
-        {
-          icon: Truck,
-          title: "Logistique & Livraisons",
-          desc: "Préparation, expédition, confirmation de réception et impression PDF des bons de livraison.",
-          href: "/login",
-        },
-        {
-          icon: Briefcase,
-          title: "Pilotage & Multi-Organisation",
-          desc: "Indicateurs en temps réel (CA encaissé, pipeline actif, achats), favoris et gestion multi-organisation.",
-          href: "/login",
-        },
+        { t: "Ventes, devis & factures", d: "Devis, bons de commande et factures multi-produits avec TVA. Paiement par M-Pesa, Airtel Money, virement ou cash. Export PDF." },
+        { t: "Achats & fournisseurs", d: "Bons d'achat, suivi des réceptions et coûts d'approvisionnement en USD, KES et CDF." },
+        { t: "Clients B2B (CRM)", d: "Répertoire, historique complet par compte, création directe de devis." },
+        { t: "Catalogue produits", d: "Produits et services avec prix et devises prêts à facturer." },
+        { t: "Logistique & livraisons", d: "Préparation, expédition, confirmation de réception et bons PDF." },
+        { t: "Pilotage multi-organisation", d: "CA encaissé, pipeline, achats en temps réel. Plusieurs sociétés dans un seul compte." },
       ],
     },
-    consultancySection: {
-      tag: "Consultancy & Agence Digitale",
-      title: "Création de site web, marketing en ligne & visibilité",
-      subtitle:
-        "En plus de nos outils de gestion, nous accompagnons les entreprises pour créer leur site web, lancer leur marketing en ligne et gagner en visibilité.",
-      ctaCard: "Demander cet accompagnement",
+    trust: [
+      { t: "Mis en route en une journée", d: "Créez votre compte, ajoutez vos clients et émettez votre première facture le jour même." },
+      { t: "Pensé pour la région", d: "Mobile money, multi-devises et documents adaptés à vos pratiques commerciales." },
+      { t: "Accompagnement humain", d: "Notre équipe vous aide à déployer l'outil et à former vos équipes." },
+    ],
+    agency: {
+      title: "Besoin aussi d'être trouvé en ligne ?",
+      sub: "L'équipe Nexa conçoit votre site, votre présence digitale et vos campagnes, pour que de nouveaux clients vous trouvent.",
+      cta: "Demander ce service",
       items: [
-        {
-          icon: Globe,
-          badge: "Création Web",
-          title: "Création de Site Web & Plateformes",
-          desc: "Sites vitrines modernes, sites corporate et plateformes web rapides, responsives et conçus pour convertir vos prospects.",
-        },
-        {
-          icon: Megaphone,
-          badge: "Marketing en Ligne",
-          title: "Marketing Digital & Acquisition",
-          desc: "Campagnes en ligne, contenus commerciaux ciblés et stratégies pour attirer des clients B2B et B2C qualifiés.",
-        },
-        {
-          icon: TrendingUp,
-          badge: "Visibilité",
-          title: "Visibilité en Ligne & Présence Digitale",
-          desc: "Renforcement de votre image de marque, référencement et présence active là où vos clients recherchent vos services.",
-        },
-        {
-          icon: Briefcase,
-          badge: "Consultancy",
-          title: "Conseil & Structuration d'Entreprise",
-          desc: "Accompagnement stratégique, organisation commerciale et mise en place de vos outils numériques de gestion.",
-        },
+        { t: "Site web & plateformes", d: "Sites vitrines et corporate rapides, adaptés au mobile, conçus pour convertir." },
+        { t: "Marketing digital", d: "Campagnes et contenus ciblés pour attirer des clients B2B et B2C qualifiés." },
+        { t: "Visibilité & image de marque", d: "Référencement et présence là où vos clients cherchent vos services." },
+        { t: "Conseil & digitalisation", d: "Organisation commerciale et déploiement de vos outils de gestion." },
       ],
     },
-    contactSection: {
-      tag: "Parlons de votre projet",
-      title: "Besoin d'un site web, de visibilité en ligne ou de conseil ?",
-      subtitle:
-        "Laissez vos coordonnées et votre besoin. Nous vous répondons rapidement avec une proposition claire.",
-      bullets: [
-        "Création de site web & identité numérique",
-        "Marketing en ligne & acquisition clients",
-        "Consultancy & déploiement des outils B2B Nexa",
-      ],
+    contact: {
+      title: "Parlons de votre projet",
+      sub: "Dites-nous ce dont vous avez besoin. Vous recevez une proposition claire, sans engagement.",
+      bullets: ["Réponse personnalisée", "Démonstration des outils B2B", "Proposition web & marketing"],
       sentTitle: "Demande envoyée",
-      sentDesc:
-        "Votre demande a bien été enregistrée. Nous reviendrons vers vous avec une proposition adaptée.",
-      sentAgain: "Nouvelle demande",
-      nameLabel: "Nom *",
-      namePlaceholder: "Votre nom",
-      companyLabel: "Entreprise",
-      companyPlaceholder: "Nom de l'entreprise",
-      contactLabel: "Téléphone / WhatsApp / Email *",
-      contactPlaceholder: "+254 / +243 / email",
-      serviceLabel: "Service",
-      services: [
-        {
-          value: "Website & Platform Creation",
-          label: "Création de site web",
-        },
-        {
-          value: "Digital Marketing & Acquisition",
-          label: "Marketing en ligne",
-        },
-        {
-          value: "Online Visibility & Brand Presence",
-          label: "Visibilité en ligne",
-        },
-        {
-          value: "Business Advisory & Digitalization",
-          label: "Consultancy & outils B2B",
-        },
-      ],
-      messageLabel: "Message",
-      messagePlaceholder: "Décrivez votre site web, votre campagne ou vos besoins...",
+      sentDesc: "Votre demande est enregistrée. Nous revenons vers vous avec une proposition adaptée.",
+      again: "Nouvelle demande",
+      name: "Nom *", namePh: "Votre nom",
+      company: "Entreprise", companyPh: "Nom de l'entreprise",
+      contact: "Téléphone / WhatsApp / Email *", contactPh: "+254 / +243 / email",
+      service: "Besoin",
+      services: ["Création de site web", "Marketing en ligne", "Visibilité en ligne", "Conseil & outils B2B"],
+      message: "Message", messagePh: "Décrivez votre activité et ce que vous souhaitez améliorer...",
       submit: "Envoyer la demande",
     },
+    final: { title: "Prenez le contrôle de votre activité B2B", sub: "Créez votre compte et émettez votre premier devis aujourd'hui." },
     footer: {
-      col1Title: "Outils B2B",
-      col1Links: [
-        { label: "Devis & Facturation", href: "#outils" },
-        { label: "Achats & Fournisseurs", href: "#outils" },
-        { label: "Clients B2B (CRM)", href: "#outils" },
-        { label: "Bons de Livraison", href: "#outils" },
-      ],
-      accountTitle: "Accès Compte",
-      col2Title: "Consultancy & Web",
-      col2Links: [
-        { label: "Création de site web", href: "#consultancy" },
-        { label: "Marketing en ligne", href: "#visibilite" },
-        { label: "Visibilité digitale & SEO", href: "#visibilite" },
-        { label: "Conseil & digitalisation", href: "#consultancy" },
-        { label: "Demander un devis", href: "#contact" },
-      ],
-      col3Title: "À propos",
-      col3Links: [
-        { label: "Contact & Conseil", href: "#contact" },
-        { label: "Solutions B2B", href: "#outils" },
-        { label: "Agence & Studio", href: "#consultancy" },
-      ],
-      legalLeft: "Mentions",
-      legalRight: "Confidentialité",
-      desc1:
-        "Nexa est une suite d'outils B2B et une entreprise de consultancy accompagnant les organisations dans la création de sites web, le marketing en ligne et la visibilité digitale.",
-      desc2:
-        "De la gestion des devis, factures et livraisons jusqu'à l'acquisition de clients en ligne, Nexa simplifie et structure votre croissance.",
-      poweredBy: "Plateforme & Consultancy propulsés par",
+      desc: "Nexa réunit une suite de gestion B2B et une équipe de consultancy pour structurer votre activité et développer votre visibilité en ligne.",
+      product: "Produit", agency: "Agence", account: "Compte",
+      productLinks: ["Ventes & factures", "Achats", "Clients (CRM)", "Livraisons"],
+      agencyLinks: ["Site web", "Marketing", "Visibilité & SEO", "Demander un devis"],
+      terms: "Mentions", privacy: "Confidentialité", by: "Propulsé par",
     },
-    chat: {
-      title: "Nexa Conseil & B2B",
-      body: "Besoin d'un site web, de booster votre visibilité en ligne ou d'accéder aux outils B2B ?",
-      cta: "Demander une consultation",
+    chat: { title: "Nexa Conseil", body: "Une question sur nos outils B2B ou un projet de site web ?", cta: "Demander une consultation" },
+  },
+  en: {
+    nav: { product: "Product", flow: "How it works", agency: "Agency & Web", contact: "Contact" },
+    login: "Login",
+    register: "Create account",
+    hero: {
+      badge: "B2B management suite + digital agency",
+      title: "Quote, deliver, invoice, get paid.",
+      titleSoft: "All in one place.",
+      sub: "Nexa replaces your spreadsheets, notebooks and WhatsApp threads with a single tool. Invoice faster, track every payment and always know where your business stands.",
+      cta1: "Start for free",
+      cta2: "Talk to an advisor",
+      proof: ["M-Pesa & Airtel Money", "USD · KES · CDF", "PDF invoices with VAT"],
     },
+    mock: {
+      example: "Dashboard preview",
+      kpis: ["Collected this month", "Active pipeline", "Supplier purchases"],
+      rows: [
+        { c: "Kivu Trading", d: "Invoice #0142", a: "$4,820", s: "Paid", t: "ok" },
+        { c: "Savanna Foods", d: "Quote #0087", a: "KES 312,000", s: "Sent", t: "wait" },
+        { c: "Lubumbashi Mining", d: "Delivery #0033", a: "CDF 9.4M", s: "On the way", t: "go" },
+      ],
+      toast: "M-Pesa payment received",
+      toastSub: "Invoice #0142 settled",
+    },
+    why: {
+      title: "What Nexa changes in your day-to-day",
+      sub: "No added complexity: we replace the mess with a simple path from first quote to cash in hand.",
+      beforeTitle: "Without Nexa",
+      afterTitle: "With Nexa",
+      before: [
+        "Quotes and invoices redone by hand, with calculation errors",
+        "Mobile money payments logged separately, hard to reconcile",
+        "Client history scattered across phones and files",
+        "Deliveries tracked through calls and messages",
+        "No clear view of real revenue",
+      ],
+      after: [
+        "Documents ready in a few clicks, VAT and totals calculated for you",
+        "M-Pesa, Airtel Money, bank transfer and cash tracked on every invoice",
+        "One record per client with full history and instant quote creation",
+        "PDF delivery notes and the status of every shipment",
+        "Collected revenue, pipeline and purchases in real time",
+      ],
+    },
+    flow: {
+      title: "One path, from request to payment",
+      sub: "Each step feeds the next. You never re-enter anything.",
+      steps: [
+        { t: "Quote", d: "Create a quote from the client record and your catalog." },
+        { t: "Order", d: "Turn it into a purchase order in one click." },
+        { t: "Delivery", d: "Prepare, dispatch and print the delivery note." },
+        { t: "Invoice", d: "Bill in USD, KES or CDF, with VAT and PDF." },
+        { t: "Payment", d: "Record the payment and follow up on unpaid invoices." },
+      ],
+    },
+    tools: {
+      title: "Modules built for B2B commerce",
+      sub: "Six tools sharing the same data.",
+      cta: "Open",
+      items: [
+        { t: "Sales, quotes & invoices", d: "Quotes, purchase orders and multi-item invoices with VAT. Pay by M-Pesa, Airtel Money, bank transfer or cash. PDF export." },
+        { t: "Purchases & suppliers", d: "Purchase orders, receipt tracking and procurement costs in USD, KES and CDF." },
+        { t: "B2B clients (CRM)", d: "Directory, full history per account, instant quote creation." },
+        { t: "Product catalog", d: "Products and services with pricing and currencies ready to bill." },
+        { t: "Logistics & deliveries", d: "Preparation, dispatch, delivery confirmation and PDF notes." },
+        { t: "Multi-organization overview", d: "Collected revenue, pipeline and purchases in real time. Several companies in one account." },
+      ],
+    },
+    trust: [
+      { t: "Up and running in a day", d: "Create your account, add your clients and issue your first invoice the same day." },
+      { t: "Built for the region", d: "Mobile money, multi-currency and documents that fit local business practice." },
+      { t: "Human support", d: "Our team helps you roll out the tool and train your staff." },
+    ],
+    agency: {
+      title: "Need to be found online too?",
+      sub: "The Nexa team designs your website, your digital presence and your campaigns, so new customers can find you.",
+      cta: "Request this service",
+      items: [
+        { t: "Websites & platforms", d: "Fast, mobile-ready showcase and corporate sites built to convert." },
+        { t: "Digital marketing", d: "Targeted campaigns and content to attract qualified B2B and B2C clients." },
+        { t: "Visibility & brand", d: "Search presence and brand image where customers look for your services." },
+        { t: "Advisory & digitalization", d: "Commercial workflow structuring and rollout of your management tools." },
+      ],
+    },
+    contact: {
+      title: "Let's talk about your project",
+      sub: "Tell us what you need. You get a clear proposal, no commitment.",
+      bullets: ["Tailored reply", "Demo of the B2B tools", "Web & marketing proposal"],
+      sentTitle: "Request sent",
+      sentDesc: "Your request is saved. We will follow up with a tailored proposal shortly.",
+      again: "New request",
+      name: "Name *", namePh: "Your name",
+      company: "Company", companyPh: "Company name",
+      contact: "Phone / WhatsApp / Email *", contactPh: "+254 / +243 / email",
+      service: "Need",
+      services: ["Website creation", "Online marketing", "Online visibility", "Consultancy & B2B tools"],
+      message: "Message", messagePh: "Describe your business and what you want to improve...",
+      submit: "Send request",
+    },
+    final: { title: "Take control of your B2B business", sub: "Create your account and issue your first quote today." },
+    footer: {
+      desc: "Nexa combines a B2B management suite with a consultancy team to structure your operations and grow your online visibility.",
+      product: "Product", agency: "Agency", account: "Account",
+      productLinks: ["Sales & invoices", "Purchases", "Clients (CRM)", "Deliveries"],
+      agencyLinks: ["Website", "Marketing", "Visibility & SEO", "Request a quote"],
+      terms: "Terms", privacy: "Privacy", by: "Powered by",
+    },
+    chat: { title: "Nexa Advisory", body: "Questions about our B2B tools or a website project?", cta: "Request a consultation" },
   },
 } as const;
+
+const STATUS: Record<string, string> = {
+  ok: "bg-emerald-50 text-emerald-700",
+  wait: "bg-amber-50 text-amber-700",
+  go: "bg-sky-50 text-sky-700",
+};
+
+function Logo({ onError, failed, dark = false }: { onError: () => void; failed: boolean; dark?: boolean }) {
+  return failed ? (
+    <span className={`text-xl font-black tracking-tight ${dark ? "text-white" : "text-[#111]"}`}>nexa</span>
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={LOGO_SRC} alt="Nexa" onError={onError} className="h-10 max-w-[150px] object-contain" />
+  );
+}
+
+function DashboardMock({ t }: { t: (typeof COPY)["en"] | (typeof COPY)["fr"] }) {
+  const kpiValues = ["$18,640", "$42,300", "$9,120"];
+  return (
+    <div className="relative">
+      <div className="absolute -inset-6 rounded-[2rem] bg-[#FFC300]/20 blur-3xl" aria-hidden="true" />
+      <div className="relative rounded-2xl border border-black/10 bg-white shadow-[0_30px_80px_-30px_rgba(0,0,0,0.35)] overflow-hidden">
+        <div className="flex items-center gap-1.5 px-4 py-3 border-b border-black/5 bg-[#FAFAFA]">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#111]/15" />
+          <span className="w-2.5 h-2.5 rounded-full bg-[#111]/15" />
+          <span className="w-2.5 h-2.5 rounded-full bg-[#111]/15" />
+          <span className="ml-3 text-[11px] font-semibold text-[#8A939B]">{t.mock.example}</span>
+        </div>
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-3 gap-2.5">
+            {t.mock.kpis.map((k, i) => (
+              <div key={k} className={`rounded-xl p-3 ${i === 0 ? "bg-[#111] text-white" : "bg-[#F5F5F5]"}`}>
+                <p className={`text-[10px] font-semibold leading-tight ${i === 0 ? "text-white/60" : "text-[#8A939B]"}`}>{k}</p>
+                <p className="mt-1.5 text-base sm:text-lg font-black tracking-tight">{kpiValues[i]}</p>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-xl border border-black/5 divide-y divide-black/5">
+            {t.mock.rows.map((r) => (
+              <div key={r.d} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{r.c}</p>
+                  <p className="text-[11px] text-[#8A939B]">{r.d}</p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-xs font-extrabold tabular-nums">{r.a}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS[r.t]}`}>{r.s}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <motion.div
+        initial={{ opacity: 0, y: 16, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ delay: 0.9, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        className="absolute -left-3 sm:-left-8 -bottom-6 flex items-center gap-3 rounded-xl bg-white border border-black/10 shadow-xl px-4 py-3"
+      >
+        <span className="w-9 h-9 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+          <Smartphone className="w-4 h-4" />
+        </span>
+        <span>
+          <p className="text-xs font-extrabold">{t.mock.toast}</p>
+          <p className="text-[11px] text-[#8A939B]">{t.mock.toastSub}</p>
+        </span>
+      </motion.div>
+    </div>
+  );
+}
 
 export default function HomePage() {
   const [logoError, setLogoError] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [lang, setLang] = useState<"fr" | "en">("en");
-
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [lang, setLang] = useState<Lang>("fr");
+  const [year, setYear] = useState(2026);
+  useEffect(() => {
+    setYear(new Date().getFullYear());
+  }, []);
   const t = COPY[lang];
 
-  // Consultancy / inquiry form
   const [name, setName] = useState("");
   const [company, setCompany] = useState("");
   const [contact, setContact] = useState("");
-  const [topic, setTopic] = useState<string>(COPY.en.contactSection.services[0].value);
+  const [topic, setTopic] = useState<string>(SERVICE_VALUES[0]);
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !contact.trim()) return;
-
     try {
       const existing = JSON.parse(localStorage.getItem("nexa_consultancy_leads") || "[]");
       localStorage.setItem(
@@ -439,243 +354,295 @@ export default function HomePage() {
         ])
       );
     } catch {
-      // Ignore local storage errors
+      // ignore storage errors
     }
-
     setSubmitted(true);
-    setName("");
-    setCompany("");
-    setContact("");
-    setMessage("");
+    setName(""); setCompany(""); setContact(""); setMessage("");
   };
 
+  const input =
+    "w-full px-3.5 py-2.5 rounded-lg bg-white border border-black/15 text-sm text-[#111] placeholder:text-[#8A939B] focus:outline-none focus:border-[#111] focus:ring-2 focus:ring-[#FFC300]/60";
+  const btnPrimary =
+    "inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#FFC300] hover:bg-[#f2b800] text-[#111] text-sm font-extrabold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111]";
+  const btnGhost =
+    "inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg border border-black/20 hover:border-[#111] text-[#111] text-sm font-extrabold transition-colors";
+
+  const navLinks = [
+    { href: "#produit", label: t.nav.product },
+    { href: "#parcours", label: t.nav.flow },
+    { href: "#agence", label: t.nav.agency },
+    { href: "#contact", label: t.nav.contact },
+  ];
+
   return (
-    <div lang={lang} className="min-h-screen bg-white text-[#111111] flex flex-col">
-      {/* Top bar */}
-      <header className="w-full border-b border-[#8A939B]/20 bg-white sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2.5">
-            {!logoError ? (
-              <img
-                src={LOGO_SRC}
-                alt="Nexa Logo"
-                onError={() => setLogoError(true)}
-                className="h-12 max-w-[180px] object-contain"
-              />
-            ) : (
-              <span className="text-xl font-black tracking-tight text-[#111111]">nexa</span>
-            )}
+    <div lang={lang} className="nx min-h-screen bg-white text-[#111] flex flex-col">
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap');
+        .nx { font-family: 'Instrument Sans', system-ui, sans-serif; }
+        .nx h1, .nx h2, .nx h3, .nx .display { font-family: 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif; letter-spacing: -0.02em; }
+        html { scroll-behavior: smooth; }
+        @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .nx * { animation: none !important; transition: none !important; } }
+      `}</style>
+
+      {/* Header */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-black/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <Link href="/" aria-label="Nexa">
+            <Logo failed={logoError} onError={() => setLogoError(true)} />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-[#111111]/80">
-            <a href="#outils" className="hover:text-[#111111] transition-colors">
-              {t.nav.tools}
-            </a>
-            <a href="#consultancy" className="hover:text-[#111111] transition-colors">
-              {t.nav.consultancy}
-            </a>
-            <a href="#visibilite" className="hover:text-[#111111] transition-colors">
-              {t.nav.visibility}
-            </a>
-            <a href="#contact" className="hover:text-[#111111] transition-colors">
-              {t.nav.contact}
-            </a>
+          <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-[#111]/75">
+            {navLinks.map((l) => (
+              <a key={l.href} href={l.href} className="hover:text-[#111] transition-colors">{l.label}</a>
+            ))}
           </nav>
 
-          <div className="flex items-center gap-2.5">
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-[#111111] hover:bg-[#111111]/5 border border-[#8A939B]/30 transition-colors"
-            >
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center rounded-lg border border-black/15 p-0.5 text-xs font-bold" role="group" aria-label="Language">
+              {(["fr", "en"] as Lang[]).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setLang(l)}
+                  aria-pressed={lang === l}
+                  className={`px-2.5 py-1.5 rounded-md cursor-pointer ${lang === l ? "bg-[#111] text-white" : "text-[#111]/60 hover:text-[#111]"}`}
+                >
+                  {l.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <Link href="/login" className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-black/5 transition-colors">
               <LogIn className="w-3.5 h-3.5" />
-              <span>{t.auth.login}</span>
+              {t.login}
             </Link>
-            <Link
-              href="/register"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#111111] hover:bg-[#262626] text-white text-xs font-extrabold transition-colors"
+            <Link href="/register" className="inline-flex items-center px-4 py-2.5 rounded-lg bg-[#111] hover:bg-[#262626] text-white text-xs font-extrabold transition-colors">
+              {t.register}
+            </Link>
+            <button
+              type="button"
+              className="md:hidden p-2 rounded-lg hover:bg-black/5 cursor-pointer"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label="Menu"
+              aria-expanded={menuOpen}
             >
-              <UserPlus className="w-3.5 h-3.5 text-[#FFC300]" />
-              <span>{t.auth.register}</span>
-            </Link>
+              {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
+        {menuOpen && (
+          <div className="md:hidden border-t border-black/10 bg-white px-5 py-4 space-y-3 text-sm font-semibold">
+            {navLinks.map((l) => (
+              <a key={l.href} href={l.href} onClick={() => setMenuOpen(false)} className="block py-1">{l.label}</a>
+            ))}
+            <div className="flex items-center gap-3 pt-2">
+              <Link href="/login" className="font-bold">{t.login}</Link>
+              <button type="button" onClick={() => setLang(lang === "fr" ? "en" : "fr")} className="ml-auto inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                <Languages className="w-3.5 h-3.5" /> {lang === "fr" ? "English" : "Français"}
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* Hero section */}
-      <section className="relative pt-14 pb-20 px-6 bg-white overflow-hidden">
-        <div className="max-w-5xl mx-auto text-center relative">
+      {/* Hero */}
+      <section className="relative px-5 sm:px-6 pt-14 sm:pt-20 pb-24 overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 opacity-[0.5]"
+          style={{
+            backgroundImage: "radial-gradient(#11111114 1px, transparent 1px)",
+            backgroundSize: "22px 22px",
+            maskImage: "linear-gradient(to bottom, black 40%, transparent)",
+            WebkitMaskImage: "linear-gradient(to bottom, black 40%, transparent)",
+          }}
+        />
+        <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-14 items-center">
           <motion.div
-            custom={0}
-            initial="hidden"
-            animate="visible"
-            variants={fadeUp}
-            className="space-y-4"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            className="lg:col-span-6"
           >
-            <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-[#111111] leading-[1.12]">
-              {t.hero.titleStart}{" "}
-              <span className="relative inline-block px-2">
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-1 h-4 sm:h-5 bg-[#FFC300] -z-10 rounded-sm transform -rotate-1"
-                />
-                <span className="relative">{t.hero.titleHighlight}</span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-3 py-1.5 text-xs font-bold">
+              <span className="w-2 h-2 rounded-full bg-[#FFC300]" />
+              {t.hero.badge}
+            </span>
+            <h1 className="mt-6 text-4xl sm:text-5xl xl:text-6xl font-extrabold leading-[1.05]">
+              {t.hero.title}{" "}
+              <span className="relative inline-block">
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-1 h-3 sm:h-4 bg-[#FFC300] -z-10 -rotate-1" />
+                {t.hero.titleSoft}
               </span>
-              .
             </h1>
-
-            <p className="text-xl sm:text-2xl font-bold text-[#111111]/85">{t.hero.subtitle}</p>
-
-            <p className="text-sm sm:text-base text-[#8A939B] max-w-2xl mx-auto pt-1 leading-relaxed">
-              {t.hero.description}
-            </p>
+            <p className="mt-6 text-base sm:text-lg text-[#111]/70 leading-relaxed max-w-xl">{t.hero.sub}</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/register" className={btnPrimary}>
+                {t.hero.cta1} <ArrowRight className="w-4 h-4" />
+              </Link>
+              <a href="#contact" className={btnGhost}>{t.hero.cta2}</a>
+            </div>
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-[#111]/70">
+              {t.hero.proof.map((p) => (
+                <li key={p} className="inline-flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-600" /> {p}
+                </li>
+              ))}
+            </ul>
           </motion.div>
 
-          {/* Login & Register buttons + badge */}
           <motion.div
-            custom={1}
-            initial="hidden"
-            animate="visible"
-            variants={fadeUp}
-            className="mt-8 flex flex-wrap items-center justify-center gap-3 relative"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            className="lg:col-span-6 pb-6 pl-0 sm:pl-6"
           >
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#111111] hover:bg-[#262626] text-white text-sm font-extrabold transition-colors shadow-xs"
-            >
-              <LogIn className="w-4 h-4 text-[#FFC300]" />
-              <span>{t.auth.login}</span>
-            </Link>
-
-            <Link
-              href="/register"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] border border-[#FFC300] text-sm font-extrabold transition-colors"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>{t.auth.register}</span>
-            </Link>
-
-            <div className="hidden sm:flex items-center gap-1.5 text-xs font-extrabold text-[#111111] bg-[#FFC300]/25 border border-[#8A939B]/25 px-3 py-1.5 rounded-full ml-1">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{t.hero.pill}</span>
-            </div>
+            <DashboardMock t={t} />
           </motion.div>
         </div>
+      </section>
 
-        {/* Hero banner */}
-        <div className="mt-14 max-w-4xl mx-auto">
-          <div className="rounded-2xl border border-[#8A939B]/30 bg-[#FAFAFA] px-5 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-3 text-xs sm:text-sm">
-              <span className="px-2.5 py-0.5 rounded-md bg-[#FFC300] text-[#111111] font-black text-xs">
-                {t.hero.bannerBadge}
-              </span>
-              <span className="font-bold text-[#111111]">{t.hero.bannerText}</span>
+      {/* Before / After */}
+      <section className="px-5 sm:px-6 py-20 bg-[#FAFAFA] border-y border-black/5">
+        <div className="max-w-6xl mx-auto">
+          <div className="max-w-2xl">
+            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">{t.why.title}</h2>
+            <p className="mt-3 text-[#111]/65 leading-relaxed">{t.why.sub}</p>
+          </div>
+          <div className="mt-10 grid md:grid-cols-2 gap-5">
+            <div className="rounded-2xl border border-black/10 bg-white p-7">
+              <h3 className="text-lg font-extrabold text-[#8A939B]">{t.why.beforeTitle}</h3>
+              <ul className="mt-5 space-y-3.5">
+                {t.why.before.map((x) => (
+                  <li key={x} className="flex gap-3 text-sm text-[#111]/60 leading-relaxed">
+                    <Minus className="w-4 h-4 mt-0.5 shrink-0 text-[#8A939B]" /> {x}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <a
-              href="#contact"
-              className="text-xs font-extrabold text-[#111111] hover:underline inline-flex items-center gap-1 shrink-0"
-            >
-              <span>{t.hero.bannerCta}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </a>
+            <div className="rounded-2xl bg-[#111] text-white p-7">
+              <h3 className="text-lg font-extrabold text-[#FFC300]">{t.why.afterTitle}</h3>
+              <ul className="mt-5 space-y-3.5">
+                {t.why.after.map((x) => (
+                  <li key={x} className="flex gap-3 text-sm text-white/85 leading-relaxed">
+                    <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-[#FFC300]" /> {x}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Section 1: B2B Tools */}
-      <section id="outils" className="py-16 px-6 bg-[#111111] text-white scroll-mt-16">
-        <div className="max-w-7xl mx-auto space-y-8">
+      {/* Workflow */}
+      <section id="parcours" className="px-5 sm:px-6 py-20 scroll-mt-16">
+        <div className="max-w-6xl mx-auto">
+          <div className="max-w-2xl">
+            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">{t.flow.title}</h2>
+            <p className="mt-3 text-[#111]/65">{t.flow.sub}</p>
+          </div>
+          <ol className="mt-12 grid sm:grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-10">
+            {t.flow.steps.map((s, i) => (
+              <li key={s.t} className="relative">
+                <div className="flex items-center gap-3">
+                  <span className="display w-9 h-9 rounded-full bg-[#111] text-[#FFC300] text-sm font-extrabold flex items-center justify-center shrink-0">
+                    {i + 1}
+                  </span>
+                  <span aria-hidden="true" className={`hidden lg:block h-px flex-1 bg-black/15 ${i === 4 ? "lg:hidden" : ""}`} />
+                </div>
+                <h3 className="mt-4 text-lg font-extrabold">{s.t}</h3>
+                <p className="mt-1.5 text-sm text-[#111]/65 leading-relaxed">{s.d}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* Modules */}
+      <section id="produit" className="px-5 sm:px-6 py-20 bg-[#FAFAFA] border-y border-black/5 scroll-mt-16">
+        <div className="max-w-6xl mx-auto">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[#FFC300]">
-                {t.toolsSection.tag}
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-white mt-1">
-                {t.toolsSection.title}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#8A939B] mt-1">{t.toolsSection.subtitle}</p>
+            <div className="max-w-2xl">
+              <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">{t.tools.title}</h2>
+              <p className="mt-3 text-[#111]/65">{t.tools.sub}</p>
             </div>
-            <div className="flex items-center gap-4 text-xs font-extrabold text-[#FFC300]">
-              <Link href="/login" className="hover:underline">
-                {t.auth.login}
-              </Link>
-              <span>•</span>
-              <Link href="/register" className="hover:underline inline-flex items-center gap-1">
-                <span>{t.auth.register}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
+            <Link href="/register" className="inline-flex items-center gap-1.5 text-sm font-extrabold hover:underline shrink-0">
+              {t.register} <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {t.toolsSection.items.map((tool) => {
-              const Icon = tool.icon;
+          <div className="mt-10 grid grid-cols-1 md:grid-cols-6 gap-4">
+            {t.tools.items.map((tool, i) => {
+              const Icon = TOOL_ICONS[i];
+              const feature = i === 0;
               return (
                 <Link
-                  key={tool.title}
-                  href={tool.href}
-                  className="bg-white text-[#111111] border border-[#8A939B]/30 hover:border-[#FFC300] rounded-2xl p-6 transition-all flex flex-col justify-between gap-4 group shadow-sm"
+                  key={tool.t}
+                  href="/login"
+                  className={`group rounded-2xl p-6 flex flex-col justify-between gap-6 transition-colors border ${
+                    feature
+                      ? "md:col-span-4 bg-[#FFC300] border-[#FFC300] text-[#111]"
+                      : i === 1
+                      ? "md:col-span-2 bg-white border-black/10 hover:border-[#111]"
+                      : "md:col-span-2 bg-white border-black/10 hover:border-[#111]"
+                  }`}
                 >
-                  <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#FFC300]/25 text-[#111111] flex items-center justify-center group-hover:bg-[#FFC300] transition-colors">
+                  <div>
+                    <span className={`w-10 h-10 rounded-lg flex items-center justify-center ${feature ? "bg-[#111] text-[#FFC300]" : "bg-[#FFC300]/30"}`}>
                       <Icon className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-base font-extrabold text-[#111111]">{tool.title}</h3>
-                    <p className="text-xs text-[#8A939B] leading-relaxed">{tool.desc}</p>
+                    </span>
+                    <h3 className="mt-4 text-xl font-extrabold">{tool.t}</h3>
+                    <p className={`mt-2 text-sm leading-relaxed max-w-md ${feature ? "text-[#111]/80" : "text-[#111]/65"}`}>{tool.d}</p>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#111111]">
-                    <span>{t.toolsSection.ctaCard}</span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold">
+                    {t.tools.cta}
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </span>
                 </Link>
               );
             })}
           </div>
+
+          <div className="mt-14 grid md:grid-cols-3 gap-8 border-t border-black/10 pt-10">
+            {t.trust.map((x, i) => {
+              const Icon = [Clock3, ShieldCheck, Users][i];
+              return (
+                <div key={x.t} className="flex gap-4">
+                  <Icon className="w-5 h-5 mt-0.5 shrink-0" />
+                  <div>
+                    <h3 className="text-base font-extrabold">{x.t}</h3>
+                    <p className="mt-1 text-sm text-[#111]/65 leading-relaxed">{x.d}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Section 2: Consultancy, Web, Marketing & Visibility */}
-      <section id="consultancy" className="py-16 px-6 bg-[#FAFAFA] text-[#111111] scroll-mt-16">
-        <div id="visibilite" className="max-w-7xl mx-auto space-y-8 scroll-mt-16">
-          <div>
-            <span className="px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#FFC300]/30 text-[#111111] uppercase">
-              {t.consultancySection.tag}
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-[#111111] mt-2">
-              {t.consultancySection.title}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#8A939B] mt-1 max-w-2xl">
-              {t.consultancySection.subtitle}
-            </p>
+      {/* Agency */}
+      <section id="agence" className="px-5 sm:px-6 py-20 bg-[#111] text-white scroll-mt-16">
+        <div className="max-w-6xl mx-auto grid lg:grid-cols-12 gap-12">
+          <div className="lg:col-span-4">
+            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">{t.agency.title}</h2>
+            <p className="mt-4 text-white/65 leading-relaxed">{t.agency.sub}</p>
+            <a href="#contact" className={`${btnPrimary} mt-8`}>{t.hero.cta2}</a>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {t.consultancySection.items.map((offer) => {
-              const Icon = offer.icon;
+          <div className="lg:col-span-8 grid sm:grid-cols-2 gap-px bg-white/10 rounded-2xl overflow-hidden border border-white/10">
+            {t.agency.items.map((o, i) => {
+              const Icon = SERVICE_ICONS[i];
               return (
-                <div
-                  key={offer.title}
-                  className="bg-white border border-[#8A939B]/30 rounded-2xl p-6 flex flex-col justify-between gap-4 shadow-xs"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="w-10 h-10 rounded-xl bg-[#111111] text-[#FFC300] flex items-center justify-center">
-                        <Icon className="w-5 h-5" />
-                      </span>
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#111111]/5 text-[#111111]">
-                        {offer.badge}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-extrabold text-[#111111]">{offer.title}</h3>
-                    <p className="text-xs text-[#8A939B] leading-relaxed">{offer.desc}</p>
+                <div key={o.t} className="bg-[#111] p-6 flex flex-col justify-between gap-6">
+                  <div>
+                    <Icon className="w-6 h-6 text-[#FFC300]" />
+                    <h3 className="mt-4 text-lg font-extrabold">{o.t}</h3>
+                    <p className="mt-2 text-sm text-white/60 leading-relaxed">{o.d}</p>
                   </div>
-
                   <a
                     href="#contact"
-                    onClick={() => setTopic(offer.title)}
-                    className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#111111] hover:underline"
+                    onClick={() => setTopic(SERVICE_VALUES[i])}
+                    className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FFC300] hover:underline"
                   >
-                    <span>{t.consultancySection.ctaCard}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    {t.agency.cta} <ArrowRight className="w-3.5 h-3.5" />
                   </a>
                 </div>
               );
@@ -684,126 +651,63 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Section 3: Contact & consultancy form */}
-      <section id="contact" className="py-16 px-6 bg-white text-[#111111] scroll-mt-16">
-        <div className="max-w-5xl mx-auto border border-[#8A939B]/30 rounded-2xl p-6 sm:p-8 bg-white shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <div className="lg:col-span-5 space-y-3">
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#FFC300]/30 text-[#111111] uppercase">
-              {t.contactSection.tag}
-            </span>
-            <h2 className="text-2xl font-black text-[#111111] leading-tight">
-              {t.contactSection.title}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#8A939B] leading-relaxed">
-              {t.contactSection.subtitle}
-            </p>
-            <div className="pt-2 space-y-2 text-xs font-bold text-[#111111]">
-              {t.contactSection.bullets.map((bullet) => (
-                <p key={bullet} className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#111111]" />
-                  <span>{bullet}</span>
-                </p>
+      {/* Contact */}
+      <section id="contact" className="px-5 sm:px-6 py-20 scroll-mt-16">
+        <div className="max-w-6xl mx-auto grid lg:grid-cols-12 gap-12">
+          <div className="lg:col-span-5">
+            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">{t.contact.title}</h2>
+            <p className="mt-4 text-[#111]/65 leading-relaxed">{t.contact.sub}</p>
+            <ul className="mt-6 space-y-3 text-sm font-semibold">
+              {t.contact.bullets.map((b) => (
+                <li key={b} className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" /> {b}
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 rounded-2xl border border-black/10 bg-[#FAFAFA] p-6 sm:p-8">
             {submitted ? (
-              <div className="h-full flex flex-col items-center justify-center text-center p-6 rounded-xl bg-[#FAFAFA] border border-[#8A939B]/25 space-y-3">
+              <div className="py-10 flex flex-col items-center text-center gap-3" role="status">
                 <CheckCircle2 className="w-10 h-10 text-emerald-600" />
-                <h3 className="text-base font-extrabold text-[#111111]">
-                  {t.contactSection.sentTitle}
-                </h3>
-                <p className="text-xs text-[#8A939B] max-w-sm">{t.contactSection.sentDesc}</p>
-                <button
-                  type="button"
-                  onClick={() => setSubmitted(false)}
-                  className="px-4 py-2 rounded-lg bg-[#111111] text-[#FFC300] text-xs font-extrabold cursor-pointer"
-                >
-                  {t.contactSection.sentAgain}
+                <h3 className="text-lg font-extrabold">{t.contact.sentTitle}</h3>
+                <p className="text-sm text-[#111]/65 max-w-sm">{t.contact.sentDesc}</p>
+                <button type="button" onClick={() => setSubmitted(false)} className="mt-2 px-4 py-2 rounded-lg bg-[#111] text-[#FFC300] text-xs font-extrabold cursor-pointer">
+                  {t.contact.again}
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-[#111111] mb-1">
-                      {t.contactSection.nameLabel}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder={t.contactSection.namePlaceholder}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-sm text-[#111111] focus:outline-none focus:border-[#111111]"
-                    />
+                    <label htmlFor="f-name" className="block text-xs font-bold mb-1.5">{t.contact.name}</label>
+                    <input id="f-name" required className={input} placeholder={t.contact.namePh} value={name} onChange={(e) => setName(e.target.value)} />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#111111] mb-1">
-                      {t.contactSection.companyLabel}
-                    </label>
-                    <input
-                      type="text"
-                      placeholder={t.contactSection.companyPlaceholder}
-                      value={company}
-                      onChange={(e) => setCompany(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-sm text-[#111111] focus:outline-none focus:border-[#111111]"
-                    />
+                    <label htmlFor="f-company" className="block text-xs font-bold mb-1.5">{t.contact.company}</label>
+                    <input id="f-company" className={input} placeholder={t.contact.companyPh} value={company} onChange={(e) => setCompany(e.target.value)} />
                   </div>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-[#111111] mb-1">
-                      {t.contactSection.contactLabel}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder={t.contactSection.contactPlaceholder}
-                      value={contact}
-                      onChange={(e) => setContact(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-sm text-[#111111] focus:outline-none focus:border-[#111111]"
-                    />
+                    <label htmlFor="f-contact" className="block text-xs font-bold mb-1.5">{t.contact.contact}</label>
+                    <input id="f-contact" required className={input} placeholder={t.contact.contactPh} value={contact} onChange={(e) => setContact(e.target.value)} />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#111111] mb-1">
-                      {t.contactSection.serviceLabel}
-                    </label>
-                    <select
-                      value={topic}
-                      onChange={(e) => setTopic(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-sm text-[#111111] focus:outline-none focus:border-[#111111]"
-                    >
-                      {t.contactSection.services.map((srv) => (
-                        <option key={srv.value} value={srv.value}>
-                          {srv.label}
-                        </option>
+                    <label htmlFor="f-service" className="block text-xs font-bold mb-1.5">{t.contact.service}</label>
+                    <select id="f-service" className={input} value={topic} onChange={(e) => setTopic(e.target.value)}>
+                      {SERVICE_VALUES.map((v, i) => (
+                        <option key={v} value={v}>{t.contact.services[i]}</option>
                       ))}
                     </select>
                   </div>
                 </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-[#111111] mb-1">
-                    {t.contactSection.messageLabel}
-                  </label>
-                  <textarea
-                    rows={3}
-                    placeholder={t.contactSection.messagePlaceholder}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#111111]/5 border border-[#8A939B]/30 text-sm text-[#111111] focus:outline-none focus:border-[#111111] resize-none"
-                  />
+                  <label htmlFor="f-msg" className="block text-xs font-bold mb-1.5">{t.contact.message}</label>
+                  <textarea id="f-msg" rows={4} className={`${input} resize-none`} placeholder={t.contact.messagePh} value={message} onChange={(e) => setMessage(e.target.value)} />
                 </div>
-
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#FFC300] hover:bg-[#f2b800] text-[#111111] text-xs font-extrabold transition-colors cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{t.contactSection.submit}</span>
+                <button type="submit" className={`${btnPrimary} cursor-pointer`}>
+                  <Send className="w-4 h-4" /> {t.contact.submit}
                 </button>
               </form>
             )}
@@ -811,205 +715,98 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="mt-auto bg-[#111111] text-white">
-        <div className="max-w-7xl mx-auto px-6 pt-12 pb-10">
-          <div className="flex justify-center mb-10">
-            <Link href="/" className="inline-flex items-center gap-2.5">
-              {!logoError ? (
-                <img
-                  src={LOGO_SRC}
-                  alt="Nexa Logo"
-                  onError={() => setLogoError(true)}
-                  className="h-12 max-w-[180px] object-contain"
-                />
-              ) : (
-                <span className="w-9 h-9 rounded-xl bg-[#FFC300] text-[#111111] font-black text-lg flex items-center justify-center">
-                  N
-                </span>
-              )}
+      {/* Final CTA */}
+      <section className="px-5 sm:px-6 pb-20">
+        <div className="max-w-6xl mx-auto rounded-3xl bg-[#FFC300] px-6 sm:px-12 py-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight">{t.final.title}</h2>
+            <p className="mt-2 text-[#111]/75">{t.final.sub}</p>
+          </div>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <Link href="/register" className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-[#111] hover:bg-[#262626] text-white text-sm font-extrabold transition-colors">
+              {t.register} <ArrowRight className="w-4 h-4 text-[#FFC300]" />
+            </Link>
+            <Link href="/login" className="inline-flex items-center px-6 py-3.5 rounded-lg border border-[#111]/30 hover:border-[#111] text-sm font-extrabold transition-colors">
+              {t.login}
             </Link>
           </div>
+        </div>
+      </section>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8 text-xs">
-              <div className="space-y-6">
-                <div className="space-y-2.5">
-                  <h3 className="font-extrabold text-sm text-white">{t.footer.col1Title}</h3>
-                  <ul className="space-y-2 text-[#8A939B]">
-                    {t.footer.col1Links.map((link) => (
-                      <li key={link.label}>
-                        <a href={link.href} className="hover:text-white transition-colors">
-                          {link.label}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="space-y-2.5">
-                  <h3 className="font-extrabold text-sm text-white">{t.footer.accountTitle}</h3>
-                  <ul className="space-y-2 text-[#8A939B]">
-                    <li>
-                      <Link href="/login" className="hover:text-[#FFC300] transition-colors">
-                        {t.auth.login}
-                      </Link>
-                    </li>
-                    <li>
-                      <Link href="/register" className="hover:text-[#FFC300] transition-colors">
-                        {t.auth.register}
-                      </Link>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              <div className="space-y-2.5">
-                <h3 className="font-extrabold text-sm text-white">{t.footer.col2Title}</h3>
-                <ul className="space-y-2 text-[#8A939B]">
-                  {t.footer.col2Links.map((link) => (
-                    <li key={link.label}>
-                      <a href={link.href} className="hover:text-white transition-colors">
-                        {link.label}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="space-y-2.5 col-span-2 sm:col-span-1">
-                <h3 className="font-extrabold text-sm text-white">{t.footer.col3Title}</h3>
-                <ul className="space-y-2 text-[#8A939B]">
-                  {t.footer.col3Links.map((link) => (
-                    <li key={link.label}>
-                      <a href={link.href} className="hover:text-white transition-colors">
-                        {link.label}
-                      </a>
-                    </li>
-                  ))}
-                  <li className="pt-2 text-[11px] text-[#8A939B]/80">
-                    <Link href="/login" className="hover:text-white">
-                      {t.footer.legalLeft}
-                    </Link>{" "}
-                    •{" "}
-                    <Link href="/register" className="hover:text-white">
-                      {t.footer.legalRight}
-                    </Link>
-                  </li>
-                </ul>
-              </div>
+      {/* Footer */}
+      <footer className="mt-auto bg-[#111] text-white">
+        <div className="max-w-6xl mx-auto px-5 sm:px-6 pt-14 pb-10 grid gap-10 md:grid-cols-12">
+          <div className="md:col-span-5 space-y-4">
+            <Link href="/" aria-label="Nexa"><Logo dark failed={logoError} onError={() => setLogoError(true)} /></Link>
+            <p className="text-sm text-white/60 leading-relaxed max-w-sm">{t.footer.desc}</p>
+          </div>
+          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8 text-sm">
+            <div>
+              <h3 className="font-extrabold">{t.footer.product}</h3>
+              <ul className="mt-3 space-y-2 text-white/60">
+                {t.footer.productLinks.map((l) => (
+                  <li key={l}><a href="#produit" className="hover:text-white transition-colors">{l}</a></li>
+                ))}
+              </ul>
             </div>
-
-            <div className="lg:col-span-5 space-y-5">
-              <div className="pb-4 border-b border-white/15 flex items-center justify-between gap-3">
-                <label
-                  htmlFor="nexa-lang"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/10 border border-white/15 text-xs font-bold text-white cursor-pointer"
-                >
-                  <Languages className="w-3.5 h-3.5 text-[#FFC300]" />
-                  <select
-                    id="nexa-lang"
-                    value={lang}
-                    onChange={(e) => setLang(e.target.value as "fr" | "en")}
-                    className="bg-transparent text-white font-bold focus:outline-none cursor-pointer"
-                  >
-                    <option value="en" className="bg-[#111111] text-white">
-                      English
-                    </option>
-                    <option value="fr" className="bg-[#111111] text-white">
-                      Français
-                    </option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="space-y-3 text-xs text-[#8A939B] leading-relaxed">
-                <p>{t.footer.desc1}</p>
-                <p>{t.footer.desc2}</p>
-              </div>
-
-              <div className="flex items-center gap-4 pt-1 text-xs font-bold text-white/80">
-                <a href="#consultancy" className="hover:text-[#FFC300] transition-colors">
-                  Web
-                </a>
-                <a href="#visibilite" className="hover:text-[#FFC300] transition-colors">
-                  Marketing
-                </a>
-                <a href="#outils" className="hover:text-[#FFC300] transition-colors">
-                  B2B
-                </a>
-                <a href="#contact" className="hover:text-[#FFC300] transition-colors">
-                  Contact
-                </a>
-              </div>
+            <div>
+              <h3 className="font-extrabold">{t.footer.agency}</h3>
+              <ul className="mt-3 space-y-2 text-white/60">
+                {t.footer.agencyLinks.map((l, i) => (
+                  <li key={l}><a href={i === 3 ? "#contact" : "#agence"} className="hover:text-white transition-colors">{l}</a></li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-extrabold">{t.footer.account}</h3>
+              <ul className="mt-3 space-y-2 text-white/60">
+                <li><Link href="/login" className="hover:text-[#FFC300] transition-colors">{t.login}</Link></li>
+                <li><Link href="/register" className="hover:text-[#FFC300] transition-colors">{t.register}</Link></li>
+                <li className="pt-1">
+                  <button type="button" onClick={() => setLang(lang === "fr" ? "en" : "fr")} className="inline-flex items-center gap-1.5 hover:text-white cursor-pointer">
+                    <Languages className="w-3.5 h-3.5 text-[#FFC300]" /> {lang === "fr" ? "English" : "Français"}
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
         </div>
-
-        <div className="bg-[#0a0a0a] border-t border-white/10 py-3.5 px-6 text-xs text-white/80">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-2 text-center">
-            <span>{t.footer.poweredBy}</span>
-            <span className="inline-flex items-center gap-1.5 font-black text-white">
-              {!logoError && (
-                <img
-                  src={LOGO_SRC}
-                  alt="Nexa Logo"
-                  onError={() => setLogoError(true)}
-                  className="h-4 w-auto object-contain"
-                />
-              )}
-              <span className="text-[#FFC300]">nexa</span>
+        <div className="border-t border-white/10 py-4 px-5 sm:px-6 text-xs text-white/60">
+          <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>© {year} Nexa. {t.footer.by} <span className="font-extrabold text-[#FFC300]">nexa</span></span>
+            <span className="flex gap-4">
+              <Link href="/terms" className="hover:text-white">{t.footer.terms}</Link>
+              <Link href="/privacy" className="hover:text-white">{t.footer.privacy}</Link>
             </span>
           </div>
         </div>
       </footer>
 
-      {/* Floating chat button */}
+      {/* Floating assistant */}
       <div className="fixed bottom-5 right-5 z-40">
         {chatOpen && (
-          <div className="mb-3 w-72 rounded-2xl bg-white border border-[#8A939B]/40 shadow-xl p-4 space-y-3 text-xs">
-            <div className="flex items-center justify-between border-b border-[#8A939B]/20 pb-2">
-              <span className="font-extrabold text-[#111111]">{t.chat.title}</span>
-              <button
-                type="button"
-                onClick={() => setChatOpen(false)}
-                className="text-[#8A939B] hover:text-[#111111] cursor-pointer"
-              >
+          <div className="mb-3 w-72 rounded-2xl bg-white border border-black/10 shadow-2xl p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-black/10 pb-2">
+              <span className="font-extrabold">{t.chat.title}</span>
+              <button type="button" onClick={() => setChatOpen(false)} aria-label="Close" className="text-[#8A939B] hover:text-[#111] cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[#8A939B] leading-relaxed">{t.chat.body}</p>
-            <div className="flex flex-col gap-2">
-              <a
-                href="#contact"
-                onClick={() => setChatOpen(false)}
-                className="w-full py-2 px-3 rounded-xl bg-[#FFC300] text-[#111111] font-extrabold text-center"
-              >
-                {t.chat.cta}
-              </a>
-              <div className="grid grid-cols-2 gap-2">
-                <Link
-                  href="/login"
-                  className="py-2 px-3 rounded-xl bg-[#111111] text-white font-bold text-center"
-                >
-                  {t.auth.login}
-                </Link>
-                <Link
-                  href="/register"
-                  className="py-2 px-3 rounded-xl bg-[#111111]/10 text-[#111111] font-extrabold text-center"
-                >
-                  {t.auth.register}
-                </Link>
-              </div>
+            <p className="text-[#111]/65 leading-relaxed">{t.chat.body}</p>
+            <a href="#contact" onClick={() => setChatOpen(false)} className="block w-full py-2.5 rounded-lg bg-[#FFC300] text-[#111] font-extrabold text-center">
+              {t.chat.cta}
+            </a>
+            <div className="grid grid-cols-2 gap-2">
+              <Link href="/login" className="py-2 rounded-lg bg-[#111] text-white font-bold text-center">{t.login}</Link>
+              <Link href="/register" className="py-2 rounded-lg bg-black/5 font-extrabold text-center">{t.register}</Link>
             </div>
           </div>
         )}
-
         <button
           type="button"
           onClick={() => setChatOpen(!chatOpen)}
           aria-label="Nexa Assistant"
-          className="w-13 h-13 rounded-full bg-[#111111] hover:bg-[#262626] text-[#FFC300] shadow-lg flex items-center justify-center transition-transform hover:scale-105 cursor-pointer ml-auto"
+          className="ml-auto w-12 h-12 rounded-full bg-[#111] hover:bg-[#262626] text-[#FFC300] shadow-lg flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
         >
           <MessageSquare className="w-5 h-5" />
         </button>

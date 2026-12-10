@@ -4,7 +4,11 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LogIn, UserPlus, Lock } from "lucide-react";
-import { getDefaultRouteForRole, normalizeDeptRole } from "@/lib/nexa-org";
+import {
+  canAccessRoute,
+  getDefaultRouteForRole,
+  normalizeDeptRole,
+} from "@/lib/nexa-org";
 
 const LOGO_SRC = "/logo-nexa.png";
 
@@ -37,68 +41,24 @@ function LoginFormInner() {
         throw new Error("Veuillez saisir votre email et votre mot de passe.");
       }
 
-      let authenticatedUser: any = null;
-      let serverRedirectTo: string | null = null;
-      let reachedAuthApi = false;
+      // Vérification obligatoire via l'API serveur (base de données + bcrypt)
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail, password }),
+      });
 
-      // 1. Vérification principale via l'API base de données
-      try {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: cleanEmail, password }),
-        });
+      const data = await res.json().catch(() => ({}));
 
-        // Ne passe en fallback local que si l'endpoint API lui-même est indisponible (ex: 404/502/503)
-        if (res.status !== 404 && res.status !== 502 && res.status !== 503) {
-          reachedAuthApi = true;
-          const data = await res.json().catch(() => ({}));
-
-          if (!res.ok) {
-            throw new Error(
-              data.error || "Email ou mot de passe incorrect, ou accès révoqué."
-            );
-          }
-
-          serverRedirectTo = data.redirectTo || null;
-          authenticatedUser = data.user || {
-            email: cleanEmail,
-            name: cleanEmail.split("@")[0],
-            organizations: [{ id: "org-default", name: "Organisation Nexa" }],
-          };
-        }
-      } catch (apiErr: any) {
-        if (reachedAuthApi) {
-          throw apiErr;
-        }
-        // Fallback vers les comptes locaux uniquement si /api/auth/login est injoignable
+      if (!res.ok || !data?.user) {
+        throw new Error(
+          data?.error || "Email ou mot de passe incorrect, ou accès révoqué."
+        );
       }
 
-      // 2. Fallback local uniquement si l'API n'a pas répondu
-      if (!authenticatedUser) {
-        const registeredUsers = JSON.parse(
-          localStorage.getItem("nexa_registered_users") || "[]"
-        );
-        const matchedUser = registeredUsers.find(
-          (u: any) => u.email === cleanEmail && u.password === password
-        );
-
-        if (!matchedUser) {
-          throw new Error(
-            "Aucun compte correspondant trouvé ou mot de passe incorrect. Veuillez d'abord vous inscrire (Register)."
-          );
-        }
-
-        authenticatedUser = {
-          id: matchedUser.id,
-          name: matchedUser.name,
-          email: matchedUser.email,
-          role: matchedUser.role,
-          organizations: matchedUser.organizations || [],
-        };
-      }
-
+      const authenticatedUser = data.user;
       const primaryOrg = authenticatedUser.organizations?.[0];
+
       if (primaryOrg?.id) {
         localStorage.setItem("nexa_org_id", primaryOrg.id);
       } else {
@@ -110,12 +70,12 @@ function LoginFormInner() {
         "COMMERCIAL"
       );
 
-      // Pose le cookie de session vérifié par middleware.ts / proxy.ts
+      // Cookie indicateur client synchronisé avec le cookie httpOnly serveur (nexa_session)
       const secureAttr =
         typeof window !== "undefined" && window.location.protocol === "https:"
           ? "; Secure"
           : "";
-      document.cookie = `nexa_auth_session=authenticated; Path=/; SameSite=Lax; Max-Age=86400${secureAttr}`;
+      document.cookie = `nexa_auth_session=authenticated; Path=/; SameSite=Lax; Max-Age=43200${secureAttr}`;
 
       localStorage.setItem(
         "nexa_user",
@@ -129,13 +89,17 @@ function LoginFormInner() {
       );
 
       const roleDefaultRoute =
-        serverRedirectTo || getDefaultRouteForRole(resolvedRole) || "/dashboard";
+        data.redirectTo || getDefaultRouteForRole(resolvedRole) || "/dashboard";
 
+      // Vérifie que la redirection demandée est bien autorisée pour ce rôle
       const targetRoute =
-        explicitRedirect && explicitRedirect.startsWith("/dashboard")
+        explicitRedirect &&
+        explicitRedirect.startsWith("/dashboard") &&
+        canAccessRoute(resolvedRole, explicitRedirect)
           ? explicitRedirect
           : roleDefaultRoute;
 
+      router.refresh();
       router.replace(targetRoute);
     } catch (err: any) {
       setError(err.message || "Échec de la connexion.");

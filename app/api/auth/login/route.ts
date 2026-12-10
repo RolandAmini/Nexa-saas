@@ -1,7 +1,40 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/auth";
 import { normalizeDeptRole, getDefaultRouteForRole } from "@/lib/nexa-org";
+
+const SESSION_COOKIE_NAME = "nexa_session";
+const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 heures
+
+function getSessionSecret(): string {
+  return (
+    process.env.AUTH_SECRET ||
+    process.env.NEXTAUTH_SECRET ||
+    "nexa-erp-dev-secret-change-in-production"
+  );
+}
+
+function createSessionToken(payload: {
+  userId: string;
+  email: string;
+  role: string;
+  organizationId: string;
+}): string {
+  const fullPayload = {
+    ...payload,
+    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(fullPayload)).toString(
+    "base64url"
+  );
+  const signature = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(encodedPayload)
+    .digest("base64url");
+
+  return `${encodedPayload}.${signature}`;
+}
 
 export async function POST(request: Request) {
   try {
@@ -83,8 +116,15 @@ export async function POST(request: Request) {
 
     const redirectTo = getDefaultRouteForRole(primaryRole);
 
-    // 5. Succès : Retourner les données utilisateur, ses accès d'entreprise et sa route par défaut
-    return NextResponse.json(
+    // 5. Créer et attacher le cookie de session sécurisé
+    const sessionToken = createSessionToken({
+      userId: user.id,
+      email: user.email,
+      role: primaryRole,
+      organizationId: organizations[0].id,
+    });
+
+    const response = NextResponse.json(
       {
         message: "Connexion réussie !",
         redirectTo,
@@ -98,6 +138,16 @@ export async function POST(request: Request) {
       },
       { status: 200 }
     );
+
+    response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: SESSION_TTL_SECONDS,
+    });
+
+    return response;
   } catch (error: unknown) {
     console.error("Erreur lors de la connexion :", error);
     return NextResponse.json(
