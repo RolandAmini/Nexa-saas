@@ -154,12 +154,12 @@ export default function DashboardPage() {
         "COMMERCIAL"
       );
 
-      if (resolvedRole !== "OWNER_DG") {
-        router.replace(getDefaultRouteForRole(resolvedRole));
-        return;
-      }
+      // if (resolvedRole !== "OWNER_DG") {
+      //   router.replace(getDefaultRouteForRole(resolvedRole));
+      //   return;
+      // }
 
-      setUser(parsedUser);
+     setUser(parsedUser);
 
       const orgId = activeOrgSummary?.id;
       if (orgId) {

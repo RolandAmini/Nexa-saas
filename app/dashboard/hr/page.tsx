@@ -295,6 +295,28 @@ interface RecruitmentStage {
   label: string;
 }
 
+// Demande d'accès ERP : le RH propose, le DG valide
+interface AccessRequestItem {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  email: string;
+  role: DeptRole;
+  requestedBy: string;
+  requestedAt: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+}
+
+// Seuls les Chefs de Département peuvent recevoir un accès ERP via le RH
+const DEPT_HEAD_ROLES: DeptRole[] = ["COMMERCIAL", "FINANCE", "LOGISTICS"];
+const ALL_ROLES: DeptRole[] = [
+  "COMMERCIAL",
+  "FINANCE",
+  "LOGISTICS",
+  "HR",
+  "OWNER_DG",
+];
+
 const DEFAULT_STAGES: RecruitmentStage[] = [
   { key: "NEW", label: "New" },
   { key: "QUALIFICATION", label: "Qualification" },
@@ -924,6 +946,17 @@ export default function TeamDepartmentsPage() {
   const [inviteRole, setInviteRole] = useState<DeptRole>("COMMERCIAL");
   const [inviteEmailInput, setInviteEmailInput] = useState("");
 
+  // Sécurité & workflow d'accès
+  const [authReady, setAuthReady] = useState(false);
+  const [actorName, setActorName] = useState("RH");
+  const [accessRequests, setAccessRequests] = useState<AccessRequestItem[]>([]);
+
+  // Saisie d'une demande de congé (les employés n'ont pas d'accès ERP : le RH la reçoit et l'enregistre)
+  const [leaveEmpId, setLeaveEmpId] = useState("");
+  const [leaveType, setLeaveType] = useState("Paid Time Off");
+  const [leaveStart, setLeaveStart] = useState("");
+  const [leaveDays, setLeaveDays] = useState("1");
+
   const [feedback, setFeedback] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -932,6 +965,34 @@ export default function TeamDepartmentsPage() {
 
   const selectedEmployee =
     employees.find((e) => e.id === selectedEmployeeId) || employees[0] || null;
+
+  const isDG = currentRole === "OWNER_DG";
+  const canAccessHr = isDG || currentRole === "HR";
+
+  // Compte ERP lié à une fiche employé (par email pro)
+  const getLinkedMember = (emp: EmployeeItem | null) => {
+    if (!emp) return undefined;
+    const mail = (emp.workEmail || emp.user?.email || "").trim().toLowerCase();
+    if (!mail) return undefined;
+    return members.find((m) => m.email.toLowerCase() === mail);
+  };
+
+  // Le RH ne peut jamais modifier / archiver la fiche ou le compte du DG
+  const isProtectedEmployee = (emp: EmployeeItem | null) =>
+    !isDG && getLinkedMember(emp)?.role === "OWNER_DG";
+
+  const selectedLinkedMember = getLinkedMember(selectedEmployee);
+  const selectedProtected = isProtectedEmployee(selectedEmployee);
+  const canEditSelected = canManageHr && !selectedProtected;
+
+  const persistAccessRequests = (next: AccessRequestItem[]) => {
+    setAccessRequests(next);
+    try {
+      localStorage.setItem(`nexa_access_requests_${orgId}`, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+  };
 
   useEffect(() => {
     if (!selectedEmployee) return;
@@ -1105,6 +1166,14 @@ export default function TeamDepartmentsPage() {
       setOrgName(currentOrgName);
       setOrgAddress(formattedAddress);
       setCurrentRole(resolvedRole);
+      setActorName(parsed?.name || parsed?.email || "RH");
+
+      const savedRequests = localStorage.getItem(
+        `nexa_access_requests_${currentOrgId}`
+      );
+      if (savedRequests) {
+        setAccessRequests(JSON.parse(savedRequests));
+      }
 
       const saved = localStorage.getItem(`nexa_team_${currentOrgId}`);
       if (saved) {
@@ -1149,6 +1218,7 @@ export default function TeamDepartmentsPage() {
     } catch {
       setMembers([]);
     }
+    setAuthReady(true);
 
     if (currentOrgId !== "org-default") {
       fetch(`/api/team?organizationId=${encodeURIComponent(currentOrgId)}`)
@@ -1207,6 +1277,83 @@ export default function TeamDepartmentsPage() {
           : "To compute in next payslip"
       }.`
     );
+  };
+
+  // --- Time Off : le RH valide ou refuse les demandes ---
+  const handleUpdateLeaveStatus = async (
+    leaveId: string,
+    status: "APPROVED" | "REFUSED"
+  ) => {
+    if (!canManageHr) return;
+    const next = leaveRequests.map((lr) =>
+      lr.id === leaveId ? { ...lr, status } : lr
+    );
+    setLeaveRequests(next);
+    try {
+      localStorage.setItem(`nexa_leave_requests_${orgId}`, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+    if (orgId !== "org-default") {
+      await fetch("/api/hr/payroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UPDATE_LEAVE_STATUS",
+          organizationId: orgId,
+          leaveId,
+          status,
+        }),
+      }).catch(() => {});
+    }
+    setErrorMsg("");
+    setFeedback(
+      status === "APPROVED"
+        ? "Demande de congé validée."
+        : "Demande de congé refusée."
+    );
+  };
+
+  const handleCreateLeaveRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManageHr) return;
+    const emp = employees.find((x) => x.id === leaveEmpId) || employees[0];
+    if (!emp || !leaveStart) {
+      setErrorMsg("Choisissez un employé et une date de début.");
+      return;
+    }
+    const days = Math.max(0.5, Number(leaveDays) || 1);
+    const start = new Date(leaveStart);
+    const end = new Date(start);
+    end.setDate(end.getDate() + Math.max(0, Math.ceil(days) - 1));
+    const fmt = (d: Date) =>
+      `${String(d.getDate()).padStart(2, "0")}/${String(
+        d.getMonth() + 1
+      ).padStart(2, "0")}/${d.getFullYear()}`;
+
+    const item: LeaveRequestItem = {
+      id: `lr-${Date.now()}`,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      departmentName: emp.department?.name || "General",
+      timeOffType: leaveType,
+      startDate: fmt(start),
+      endDate: fmt(end),
+      days,
+      status: "TO_APPROVE",
+      payslipState: "TO_COMPUTE_NEXT",
+    };
+    const next = [item, ...leaveRequests];
+    setLeaveRequests(next);
+    try {
+      localStorage.setItem(`nexa_leave_requests_${orgId}`, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+    setErrorMsg("");
+    setLeaveStart("");
+    setLeaveDays("1");
+    setFeedback(`Demande de congé enregistrée pour ${emp.name} (à valider).`);
   };
 
   // --- Pay Runs & Payslip Form View ---
@@ -1284,6 +1431,12 @@ export default function TeamDepartmentsPage() {
   };
 
   const handleConfirmPayRun = async (batchId: string) => {
+    const batch = payRuns.find((b) => b.id === batchId);
+    if (!canManageHr || !batch || batch.status !== "READY") {
+      setErrorMsg("Seul un lot en statut Ready (Draft) peut être confirmé.");
+      return;
+    }
+    setErrorMsg("");
     setPayRuns((prev) =>
       prev.map((b) => (b.id === batchId ? { ...b, status: "DONE" } : b))
     );
@@ -1311,6 +1464,12 @@ export default function TeamDepartmentsPage() {
   };
 
   const handleMarkPayRunPaid = async (batchId: string) => {
+    const batch = payRuns.find((b) => b.id === batchId);
+    if (!canManageHr || !batch || batch.status !== "DONE") {
+      setErrorMsg("Le lot doit d’abord être confirmé avant d’être marqué Paid.");
+      return;
+    }
+    setErrorMsg("");
     setPayRuns((prev) =>
       prev.map((b) => (b.id === batchId ? { ...b, status: "PAID" } : b))
     );
@@ -1407,7 +1566,7 @@ export default function TeamDepartmentsPage() {
   // --- Fin de contrat / Archivage Employé (Employee Termination) ---
   const handleArchiveEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedEmployee || !canManageHr) return;
+    if (!selectedEmployee || !canEditSelected) return;
     setSubmitting(true);
     setErrorMsg("");
     setFeedback("");
@@ -1651,7 +1810,7 @@ export default function TeamDepartmentsPage() {
       }
       setActiveTab("employees");
       setFeedback(
-        `Employé « ${app.candidateName} » créé depuis la candidature (HIRED) et ouvert dans Employees.`
+        `Employé « ${app.candidateName} » créé depuis la candidature (HIRED), fiche ouverte dans Employés (sans accès ERP).`
       );
     } catch (err: any) {
       setErrorMsg(err.message);
@@ -2033,6 +2192,11 @@ export default function TeamDepartmentsPage() {
     setErrorMsg("");
     setFeedback("");
 
+    if (!isDG) {
+      setErrorMsg("Seul le Directeur Général peut créer un compte ERP directement.");
+      return;
+    }
+
     if (!name.trim() || !email.trim()) {
       setErrorMsg("Veuillez renseigner le nom et l'adresse e-mail.");
       return;
@@ -2091,6 +2255,20 @@ export default function TeamDepartmentsPage() {
     setErrorMsg("");
     setFeedback("");
 
+    const target = members.find((m) => m.id === memberId);
+    if (!isDG) {
+      setErrorMsg("Seul le Directeur Général peut modifier les rôles ERP.");
+      return;
+    }
+    if (
+      target?.role === "OWNER_DG" &&
+      nextRole !== "OWNER_DG" &&
+      members.filter((m) => m.role === "OWNER_DG").length <= 1
+    ) {
+      setErrorMsg("Impossible de retirer le rôle du dernier Directeur Général.");
+      return;
+    }
+
     const updated = members.map((m) =>
       m.id === memberId ? { ...m, role: nextRole } : m
     );
@@ -2119,6 +2297,19 @@ export default function TeamDepartmentsPage() {
   const handleRemoveMember = async (memberId: string) => {
     setErrorMsg("");
     setFeedback("");
+
+    const target = members.find((m) => m.id === memberId);
+    if (!isDG) {
+      setErrorMsg("Seul le Directeur Général peut retirer un accès ERP.");
+      return;
+    }
+    if (
+      target?.role === "OWNER_DG" &&
+      members.filter((m) => m.role === "OWNER_DG").length <= 1
+    ) {
+      setErrorMsg("Impossible de supprimer le dernier Directeur Général.");
+      return;
+    }
 
     const updated = members.filter((m) => m.id !== memberId);
     setMembers(updated);
@@ -2339,7 +2530,7 @@ export default function TeamDepartmentsPage() {
 
       setFeedback(
         createEmployee && data.employee
-          ? `Candidat recruté (HIRED) et ajouté aux employés : ${data.employee.name} !`
+          ? `Candidat recruté (HIRED) : fiche employé créée pour ${data.employee.name} (sans accès ERP).`
           : "Étape de recrutement mise à jour."
       );
       await loadHrData(orgId);
@@ -2394,7 +2585,7 @@ export default function TeamDepartmentsPage() {
   // --- Enregistrer Contrat, Paie & Détails Employé ---
   const handleSaveEmployeePayroll = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedEmployee || !canManageHr) return;
+    if (!selectedEmployee || !canEditSelected) return;
     setSubmitting(true);
     setErrorMsg("");
     setFeedback("");
@@ -2467,72 +2658,164 @@ export default function TeamDepartmentsPage() {
     }
   };
 
-  // --- Créer un compte utilisateur ERP depuis la fiche employé ("Create User") ---
+  // --- Création effective d'un compte ERP (DG uniquement) ---
+  const createErpAccount = async (params: {
+    employee: EmployeeItem;
+    email: string;
+    role: DeptRole;
+  }) => {
+    const generatedPass = generateTempPassword();
+    const res = await fetch("/api/team", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        organizationId: orgId,
+        organizationName: orgName,
+        actorRole: currentRole,
+        name: params.employee.name,
+        email: params.email,
+        phone: params.employee.workPhone || undefined,
+        password: generatedPass,
+        role: params.role,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Erreur création compte utilisateur.");
+
+    const createdMember: TeamMemberWithCreds = {
+      ...data.member,
+      role: normalizeDeptRole(data.member.role),
+      tempPassword: generatedPass,
+    };
+    const updated = [
+      createdMember,
+      ...members.filter((m) => m.email !== createdMember.email),
+    ];
+    setMembers(updated);
+    syncLocalMembers(orgId, updated);
+
+    await fetch("/api/hr/employees", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: params.employee.id,
+        actorRole: currentRole,
+        workEmail: params.email,
+        userId: data.member.userId || null,
+      }),
+    }).catch(() => {});
+
+    await loadHrData(orgId);
+    return createdMember;
+  };
+
+  // --- Fiche employé : DG = création directe, RH = demande soumise au DG ---
   const handleCreateUserFromEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedEmployee || !canManageHr) return;
+    if (!selectedEmployee || !canEditSelected) return;
+
     const targetEmail = (inviteEmailInput || selectedEmployee.workEmail || "")
       .trim()
       .toLowerCase();
+    setErrorMsg("");
+    setFeedback("");
+
     if (!targetEmail) {
       setErrorMsg("Indiquez une adresse e-mail professionnelle pour créer l'accès.");
       return;
     }
+    if (selectedEmployee.active === false) {
+      setErrorMsg("Cet employé est archivé : aucun accès ne peut être créé.");
+      return;
+    }
+    if (selectedLinkedMember) {
+      setErrorMsg("Cet employé possède déjà un accès ERP.");
+      return;
+    }
+    if (!isDG && !DEPT_HEAD_ROLES.includes(inviteRole)) {
+      setErrorMsg(
+        "Le RH ne peut demander un accès que pour un Chef de Département (Commercial, Finance, Logistique)."
+      );
+      return;
+    }
 
+    setSubmitting(true);
+    try {
+      if (isDG) {
+        await createErpAccount({
+          employee: selectedEmployee,
+          email: targetEmail,
+          role: inviteRole,
+        });
+        setFeedback(
+          `Accès utilisateur créé pour ${selectedEmployee.name} (${targetEmail}) • Rôle : ${inviteRole}.`
+        );
+      } else {
+        const alreadyPending = accessRequests.some(
+          (r) => r.employeeId === selectedEmployee.id && r.status === "PENDING"
+        );
+        if (alreadyPending) {
+          setErrorMsg("Une demande d'accès est déjà en attente pour cet employé.");
+          return;
+        }
+        const req: AccessRequestItem = {
+          id: `req-${Date.now()}`,
+          employeeId: selectedEmployee.id,
+          employeeName: selectedEmployee.name,
+          email: targetEmail,
+          role: inviteRole,
+          requestedBy: actorName,
+          requestedAt: new Date().toLocaleString("fr-FR"),
+          status: "PENDING",
+        };
+        persistAccessRequests([req, ...accessRequests]);
+        setFeedback(
+          `Demande d'accès (${inviteRole}) envoyée au DG pour ${selectedEmployee.name}.`
+        );
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // --- DG : approuver / rejeter une demande d'accès ---
+  const handleApproveAccessRequest = async (req: AccessRequestItem) => {
+    if (!isDG || req.status !== "PENDING") return;
+    const emp = employees.find((x) => x.id === req.employeeId);
+    if (!emp) {
+      setErrorMsg("Fiche employé introuvable pour cette demande.");
+      return;
+    }
     setSubmitting(true);
     setErrorMsg("");
     setFeedback("");
-
-    const generatedPass = generateTempPassword();
     try {
-      const res = await fetch("/api/team", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          organizationId: orgId,
-          actorRole: currentRole,
-          name: selectedEmployee.name,
-          email: targetEmail,
-          phone: selectedEmployee.workPhone || undefined,
-          password: generatedPass,
-          role: inviteRole,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Erreur création compte utilisateur.");
-
-      const createdMember: TeamMemberWithCreds = {
-        ...data.member,
-        role: normalizeDeptRole(data.member.role),
-        tempPassword: generatedPass,
-      };
-      const updated = [
-        createdMember,
-        ...members.filter((m) => m.email !== createdMember.email),
-      ];
-      setMembers(updated);
-      syncLocalMembers(orgId, updated);
-
-      await fetch("/api/hr/employees", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: selectedEmployee.id,
-          actorRole: currentRole,
-          workEmail: targetEmail,
-          userId: data.member.userId || null,
-        }),
-      }).catch(() => {});
-
-      await loadHrData(orgId);
+      await createErpAccount({ employee: emp, email: req.email, role: req.role });
+      persistAccessRequests(
+        accessRequests.map((r) =>
+          r.id === req.id ? { ...r, status: "APPROVED" } : r
+        )
+      );
       setFeedback(
-        `Accès utilisateur créé pour ${selectedEmployee.name} (${targetEmail}) • Rôle : ${inviteRole}.`
+        `Accès approuvé : compte ${req.role} créé pour ${req.employeeName} (mot de passe temporaire affiché dans Membres & Rôles).`
       );
     } catch (err: any) {
       setErrorMsg(err.message);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleRejectAccessRequest = (req: AccessRequestItem) => {
+    if (!isDG || req.status !== "PENDING") return;
+    persistAccessRequests(
+      accessRequests.map((r) =>
+        r.id === req.id ? { ...r, status: "REJECTED" } : r
+      )
+    );
+    setFeedback(`Demande d'accès de ${req.employeeName} rejetée.`);
   };
 
   const toggleManagerCollapse = (managerId: string) => {
@@ -2642,7 +2925,38 @@ export default function TeamDepartmentsPage() {
       leaveRequests.filter((l) => l.status === "TO_APPROVE").length +
       allocations.filter((a) => a.status === "TO_APPROVE").length,
     payroll: detailedPayslips.filter((s) => s.status === "DRAFT").length,
+    access: isDG
+      ? accessRequests.filter((r) => r.status === "PENDING").length
+      : 0,
   };
+
+  if (!authReady) {
+    return <div className="p-6 text-xs text-[#8A939B]">Chargement…</div>;
+  }
+
+  // Seuls le RH et le DG accèdent à l'espace RH ; les autres départements n'y ont pas accès
+  if (!canAccessHr) {
+    return (
+      <div className="max-w-xl mx-auto bg-white border border-[#8A939B]/30 rounded-2xl p-6 space-y-3 text-[#111111]">
+        <h1 className="text-lg font-black flex items-center gap-2">
+          <Lock className="w-5 h-5" />
+          Accès réservé
+        </h1>
+        <p className="text-xs text-[#8A939B]">
+          L’espace Ressources Humaines est réservé au service RH et à la Direction
+          Générale. Votre rôle ({currentRole}) donne accès à votre propre tableau de
+          bord uniquement.
+        </p>
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#111111] text-[#FFC300] text-xs font-extrabold"
+        >
+          Retour au tableau de bord
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 text-[#111111]">
@@ -2676,6 +2990,14 @@ export default function TeamDepartmentsPage() {
           <h2 className="text-xs font-black uppercase tracking-wide mb-5">
             Modules RH ({HR_MODULES.length})
           </h2>
+          {currentRole === "HR" && (
+            <p className="text-[11px] text-[#8A939B] mb-5 max-w-3xl">
+              Périmètre RH : recrutement, dossiers du personnel, congés, paie et
+              demandes d’accès des Chefs de Département (validées par le DG). Les
+              ventes, la comptabilité et la logistique relèvent de leurs
+              départements.
+            </p>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-x-4 gap-y-8">
             {HR_MODULES.map(({ key, label, hint, icon: Icon, color }) => (
               <button
@@ -2800,6 +3122,10 @@ export default function TeamDepartmentsPage() {
                     <h2 className="text-sm font-black text-[#111111]">
                       Nouvel Employé
                     </h2>
+                    <p className="text-[11px] text-[#8A939B] bg-[#F8F9FA] border border-[#8A939B]/25 rounded-lg px-3 py-2">
+                      Une fiche employé sert à la paie et au suivi RH : elle ne donne
+                      pas d’accès à l’ERP.
+                    </p>
 
                     <div>
                       <label className="block text-xs font-bold text-[#111111] mb-1">
@@ -3014,7 +3340,7 @@ export default function TeamDepartmentsPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {canManageHr && selectedEmployee.active !== false && (
+                        {canEditSelected && selectedEmployee.active !== false && (
                           <button
                             type="button"
                             onClick={() => setShowArchiveModal(true)}
@@ -3027,39 +3353,67 @@ export default function TeamDepartmentsPage() {
                       </div>
                     </div>
 
-                    {canManageHr && (
-                      <form
-                        onSubmit={handleCreateUserFromEmployee}
-                        className="flex flex-wrap items-center gap-2 bg-[#F8F9FA] p-3 rounded-xl border border-[#8A939B]/20"
-                      >
-                        <input
-                          type="email"
-                          value={inviteEmailInput}
-                          onChange={(e) => setInviteEmailInput(e.target.value)}
-                          placeholder="email@entreprise.com"
-                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#8A939B]/35 text-xs flex-1 min-w-[160px]"
-                        />
-                        <select
-                          value={inviteRole}
-                          onChange={(e) =>
-                            setInviteRole(e.target.value as DeptRole)
-                          }
-                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#8A939B]/35 text-xs font-bold"
+                    {selectedProtected && (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-2">
+                        <Lock className="w-4 h-4 shrink-0" />
+                        Fiche liée au Directeur Général : lecture seule pour le RH.
+                      </div>
+                    )}
+
+                    {canEditSelected && selectedEmployee.active !== false && (
+                      selectedLinkedMember ? (
+                        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2">
+                          <ShieldCheck className="w-4 h-4 shrink-0" />
+                          Accès ERP actif • Rôle : {selectedLinkedMember.role}
+                        </div>
+                      ) : accessRequests.some(
+                          (r) =>
+                            r.employeeId === selectedEmployee.id &&
+                            r.status === "PENDING"
+                        ) ? (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-2">
+                          <Clock className="w-4 h-4 shrink-0" />
+                          Demande d’accès en attente de validation du DG.
+                        </div>
+                      ) : (
+                        <form
+                          onSubmit={handleCreateUserFromEmployee}
+                          className="flex flex-wrap items-center gap-2 bg-[#F8F9FA] p-3 rounded-xl border border-[#8A939B]/20"
                         >
-                          <option value="COMMERCIAL">COMMERCIAL</option>
-                          <option value="FINANCE">FINANCE</option>
-                          <option value="LOGISTICS">LOGISTICS</option>
-                          <option value="HR">HR</option>
-                          <option value="OWNER_DG">OWNER_DG</option>
-                        </select>
-                        <button
-                          type="submit"
-                          disabled={submitting}
-                          className="px-3 py-1.5 rounded-lg bg-[#111111] text-[#FFC300] text-xs font-extrabold hover:bg-[#1E1E1E] cursor-pointer"
-                        >
-                          Create User
-                        </button>
-                      </form>
+                          <p className="w-full text-[11px] text-[#8A939B]">
+                            {isDG
+                              ? "Créer un accès ERP pour cet employé."
+                              : "Accès réservé aux Chefs de Département (Commercial, Finance, Logistique), soumis à l’accord du DG. Les autres employés n’ont pas d’accès ERP."}
+                          </p>
+                          <input
+                            type="email"
+                            value={inviteEmailInput}
+                            onChange={(e) => setInviteEmailInput(e.target.value)}
+                            placeholder="email@entreprise.com"
+                            className="px-2.5 py-1.5 rounded-lg bg-white border border-[#8A939B]/35 text-xs flex-1 min-w-[160px]"
+                          />
+                          <select
+                            value={inviteRole}
+                            onChange={(e) =>
+                              setInviteRole(e.target.value as DeptRole)
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-white border border-[#8A939B]/35 text-xs font-bold"
+                          >
+                            {(isDG ? ALL_ROLES : DEPT_HEAD_ROLES).map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="submit"
+                            disabled={submitting}
+                            className="px-3 py-1.5 rounded-lg bg-[#111111] text-[#FFC300] text-xs font-extrabold hover:bg-[#1E1E1E] cursor-pointer disabled:opacity-50"
+                          >
+                            {isDG ? "Create User" : "Demander l’accès (accord DG)"}
+                          </button>
+                        </form>
+                      )
                     )}
 
                     {/* Sous-onglets fiche employé */}
@@ -3091,7 +3445,11 @@ export default function TeamDepartmentsPage() {
                       ))}
                     </div>
 
-                    <form onSubmit={handleSaveEmployeePayroll} className="space-y-4">
+                    <form onSubmit={handleSaveEmployeePayroll}>
+                    <fieldset
+                      disabled={!canEditSelected}
+                      className="space-y-4 min-w-0 border-0 p-0 m-0"
+                    >
                       {employeeSubTab === "payroll" && (
                         <div className="space-y-4">
                           <div className="flex items-center justify-between">
@@ -3343,7 +3701,7 @@ export default function TeamDepartmentsPage() {
                         </div>
                       )}
 
-                      {canManageHr && (
+                      {canEditSelected && (
                         <button
                           type="submit"
                           disabled={submitting}
@@ -3352,6 +3710,7 @@ export default function TeamDepartmentsPage() {
                           Enregistrer la fiche employé
                         </button>
                       )}
+                    </fieldset>
                     </form>
                   </div>
                 ) : (
@@ -4188,6 +4547,58 @@ export default function TeamDepartmentsPage() {
               </p>
             </div>
 
+            {canManageHr && (
+              <form
+                onSubmit={handleCreateLeaveRequest}
+                className="flex flex-wrap items-end gap-2 bg-[#F8F9FA] p-3 rounded-xl border border-[#8A939B]/20 text-xs"
+              >
+                <p className="w-full text-[11px] text-[#8A939B]">
+                  Enregistrer une demande de congé reçue d’un employé (les employés n’ont pas d’accès ERP).
+                </p>
+                <select
+                  value={leaveEmpId}
+                  onChange={(e) => setLeaveEmpId(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-[#8A939B]/35"
+                >
+                  {employees
+                    .filter((emp) => emp.active !== false)
+                    .map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name}
+                      </option>
+                    ))}
+                </select>
+                <select
+                  value={leaveType}
+                  onChange={(e) => setLeaveType(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-[#8A939B]/35"
+                >
+                  <option value="Paid Time Off">Paid Time Off</option>
+                  <option value="Unpaid">Unpaid</option>
+                </select>
+                <input
+                  type="date"
+                  value={leaveStart}
+                  onChange={(e) => setLeaveStart(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-[#8A939B]/35"
+                />
+                <input
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  value={leaveDays}
+                  onChange={(e) => setLeaveDays(e.target.value)}
+                  className="w-20 px-3 py-1.5 rounded-xl bg-white border border-[#8A939B]/35"
+                />
+                <button
+                  type="submit"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#111111] text-[#FFC300] font-extrabold cursor-pointer"
+                >
+                  Enregistrer
+                </button>
+              </form>
+            )}
+
             <div className="space-y-2.5 text-xs">
               {leaveRequests.map((lr) => (
                 <div
@@ -4202,6 +4613,24 @@ export default function TeamDepartmentsPage() {
                     <p className="text-[11px] text-[#8A939B]">
                       Department : {lr.departmentName} • Status : {lr.status}
                     </p>
+                    {canManageHr && lr.status === "TO_APPROVE" && (
+                      <div className="flex gap-1.5 mt-2">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateLeaveStatus(lr.id, "APPROVED")}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Valider
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateLeaveStatus(lr.id, "REFUSED")}
+                          className="px-3 py-1 rounded-lg bg-rose-100 text-rose-800 text-[11px] font-bold cursor-pointer"
+                        >
+                          Refuser
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -4301,15 +4730,26 @@ export default function TeamDepartmentsPage() {
                         </p>
                       </div>
                       {canManageHr && a.status === "TO_APPROVE" && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleUpdateAllocationStatus(a.id, "VALIDATED")
-                          }
-                          className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
-                        >
-                          Valider
-                        </button>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateAllocationStatus(a.id, "VALIDATED")
+                            }
+                            className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Valider
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateAllocationStatus(a.id, "REFUSED")
+                            }
+                            className="px-3 py-1 rounded-lg bg-rose-100 text-rose-800 text-[11px] font-bold cursor-pointer"
+                          >
+                            Refuser
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))
@@ -4766,14 +5206,16 @@ export default function TeamDepartmentsPage() {
                       <button
                         type="button"
                         onClick={() => handleConfirmPayRun(activePayRunId)}
-                        className="px-4 py-2 rounded-xl bg-purple-900 text-white font-extrabold cursor-pointer"
+                        disabled={activeBatch?.status !== "READY"}
+                        className="px-4 py-2 rounded-xl bg-purple-900 text-white font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         Confirm
                       </button>
                       <button
                         type="button"
                         onClick={() => handleMarkPayRunPaid(activePayRunId)}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-extrabold cursor-pointer"
+                        disabled={activeBatch?.status !== "DONE"}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         Mark as Paid
                       </button>
@@ -4914,6 +5356,77 @@ export default function TeamDepartmentsPage() {
           ONGLET 8 : USERS & ROLES (Accès ERP)
       ===================================================================== */}
       {activeTab === "access" && (
+        <div className="space-y-6">
+        <div className="bg-white border border-[#8A939B]/30 rounded-2xl p-5 space-y-3">
+          <div>
+            <h2 className="text-sm font-black text-[#111111]">
+              Demandes d’accès — Chefs de Département (
+              {accessRequests.filter((r) => r.status === "PENDING").length} en attente)
+            </h2>
+            <p className="text-xs text-[#8A939B]">
+              Le RH propose l’accès d’un nouveau Chef de Département, le DG valide et le
+              compte est créé avec un mot de passe temporaire.
+            </p>
+          </div>
+          {accessRequests.length === 0 ? (
+            <p className="text-xs text-[#8A939B]">Aucune demande d’accès.</p>
+          ) : (
+            <div className="space-y-2">
+              {accessRequests.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#8A939B]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <p className="font-black text-[#111111]">
+                      {r.employeeName} • {r.role}
+                    </p>
+                    <p className="text-[11px] text-[#8A939B]">
+                      {r.email} • demandé par {r.requestedBy} le {r.requestedAt}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                        r.status === "APPROVED"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : r.status === "REJECTED"
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-amber-100 text-amber-900"
+                      }`}
+                    >
+                      {r.status === "APPROVED"
+                        ? "Approuvée"
+                        : r.status === "REJECTED"
+                        ? "Rejetée"
+                        : "En attente"}
+                    </span>
+                    {isDG && r.status === "PENDING" && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleApproveAccessRequest(r)}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          Approuver
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRejectAccessRequest(r)}
+                          className="px-3 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold cursor-pointer"
+                        >
+                          Rejeter
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {currentRole === "OWNER_DG" && (
             <form
@@ -4997,7 +5510,15 @@ export default function TeamDepartmentsPage() {
                   className="p-3.5 rounded-xl bg-[#F8F9FA] border border-[#8A939B]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                 >
                   <div>
-                    <p className="font-black text-[#111111]">{m.name}</p>
+                    <p className="font-black text-[#111111] flex items-center gap-1.5">
+                      {m.name}
+                      {m.role === "OWNER_DG" && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#111111] text-[#FFC300] text-[10px] font-extrabold inline-flex items-center gap-1">
+                          <Lock className="w-3 h-3" />
+                          Protégé
+                        </span>
+                      )}
+                    </p>
                     <p className="text-[11px] text-[#8A939B]">{m.email}</p>
                     {m.tempPassword && (
                       <p className="text-[11px] font-mono text-emerald-700 mt-0.5">
@@ -5039,6 +5560,7 @@ export default function TeamDepartmentsPage() {
               ))}
             </div>
           </div>
+        </div>
         </div>
       )}
 

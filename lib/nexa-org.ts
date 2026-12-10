@@ -169,14 +169,13 @@ export const ROLE_PERMISSIONS: Record<
     defaultRoute: "/dashboard",
     allowedPrefixes: ["/dashboard"],
   },
-  COMMERCIAL: {
+COMMERCIAL: {
     labelEn: "Commercial / Sales",
     labelFr: "Commercial / Ventes",
-    defaultRoute: "/dashboard/pipeline",
+    defaultRoute: "/dashboard",
     allowedPrefixes: [
       "/dashboard",
       "/dashboard/leads",
-      "/dashboard/pipeline",
       "/dashboard/clients",
       "/dashboard/products",
       "/dashboard/invoices",
@@ -184,10 +183,10 @@ export const ROLE_PERMISSIONS: Record<
       "/dashboard/workflow",
     ],
   },
-  FINANCE: {
+ FINANCE: {
     labelEn: "Finance & Accounting",
     labelFr: "Finance & Comptabilité",
-    defaultRoute: "/dashboard/invoices",
+    defaultRoute: "/dashboard",
     allowedPrefixes: [
       "/dashboard",
       "/dashboard/invoices",
@@ -197,19 +196,19 @@ export const ROLE_PERMISSIONS: Record<
       "/dashboard/workflow",
     ],
   },
-  LOGISTICS: {
+LOGISTICS: {
     labelEn: "Logistics & Warehouse",
     labelFr: "Logistique & Entrepôt",
-    defaultRoute: "/dashboard/deliveries",
+    defaultRoute: "/dashboard",
     allowedPrefixes: [
       "/dashboard",
       "/dashboard/deliveries",
     ],
   },
-  HR: {
+ HR: {
     labelEn: "HR & Team Operations",
     labelFr: "RH & Gestion d'Équipe",
-    defaultRoute: "/dashboard/team",
+    defaultRoute: "/dashboard/hr", // <-- arrive directement sur l'espace RH complet
     allowedPrefixes: [
       "/dashboard/hr",
       "/dashboard/team",
